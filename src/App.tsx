@@ -25,6 +25,21 @@ import PetEditor from './PetEditor';
 import PetForm from './PetForm';
 import type { Dashboard, Pet, PublicPet } from './types';
 
+// Compara sin tildes: en Santo Domingo los sectores se escriben «Bombolí» o
+// «Río Verde», y nadie los teclea con tilde en un buscador.
+const plainText = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es');
+
+type SpeciesFilter = 'Todas' | 'Perro' | 'Gato';
+const SPECIES_FILTERS: { value: SpeciesFilter; label: string }[] = [
+  { value: 'Todas', label: 'Todas' },
+  { value: 'Perro', label: 'Perros' },
+  { value: 'Gato', label: 'Gatos' },
+];
+
 export default function App() {
   const match = window.location.pathname.match(/^\/p\/([A-Za-z0-9_-]+)\/?$/);
   return match ? <PublicProfile token={match[1]} /> : <Workspace />;
@@ -42,6 +57,7 @@ function Workspace() {
   const [community, setCommunity] = useState<PublicPet[]>([]);
   const [communityLoading, setCommunityLoading] = useState(false);
   const [communityError, setCommunityError] = useState('');
+  const [species, setSpecies] = useState<SpeciesFilter>('Todas');
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   async function refresh() {
     setData(await api<Dashboard>('/dashboard'));
@@ -163,13 +179,18 @@ function Workspace() {
       </div>
     );
   if (!data) return <Welcome onAuthenticated={authenticated} />;
-  const pets = data.pets.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
+  const pets = data.pets.filter((p) => plainText(p.name).includes(plainText(search)));
   const pending = data.reminders.filter((r) => !r.done);
-  const communityResults = community.filter((p) =>
-    (p.name + ' ' + p.neighborhood)
-      .toLocaleLowerCase('es')
-      .includes(search.toLocaleLowerCase('es')),
+  const communityMatches = community.filter((p) =>
+    plainText(p.name + ' ' + p.neighborhood).includes(plainText(search)),
   );
+  const communityResults =
+    species === 'Todas' ? communityMatches : communityMatches.filter((p) => p.species === species);
+  const speciesCounts: Record<SpeciesFilter, number> = {
+    Todas: communityMatches.length,
+    Perro: communityMatches.filter((p) => p.species === 'Perro').length,
+    Gato: communityMatches.filter((p) => p.species === 'Gato').length,
+  };
   const nav = [
     { label: 'Inicio', icon: House },
     { label: 'Mis mascotas', icon: PawPrint },
@@ -194,6 +215,7 @@ function Workspace() {
               onClick={() => {
                 setPage(label);
                 setSearch('');
+                setSpecies('Todas');
               }}
               className={`nav-item ${page === label ? 'active' : ''}`}
               aria-current={page === label ? 'page' : undefined}
@@ -495,28 +517,60 @@ function Workspace() {
                   {communityError}
                 </p>
               )}
-              {!communityLoading && !communityError && !communityResults.length && (
-                <EmptyState
-                  title={
-                    search
-                      ? 'Sin coincidencias en la comunidad'
-                      : 'Por ahora no hay avisos publicados'
-                  }
-                  action={
-                    search ? (
-                      <button className="button button-secondary" onClick={() => setSearch('')}>
-                        Limpiar búsqueda
-                      </button>
-                    ) : undefined
-                  }
-                >
-                  Aquí aparecen las mascotas extraviadas que sus familias deciden publicar.
-                </EmptyState>
-              )}
               <p className="community-intro">
                 Una comunidad que ayuda a volver a casa. Las fichas identificadas como demostración
                 contienen datos ficticios.
               </p>
+              {!communityLoading && !communityError && community.length > 0 && (
+                <fieldset className="species-filter">
+                  <legend className="visually-hidden">Filtrar avisos por especie</legend>
+                  {SPECIES_FILTERS.map(({ value, label }) => (
+                    <label
+                      key={value}
+                      className={`species-chip ${species === value ? 'selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="especie"
+                        value={value}
+                        checked={species === value}
+                        onChange={() => setSpecies(value)}
+                        className="visually-hidden"
+                      />
+                      <span>{label}</span>
+                      <span className="count-pill">{speciesCounts[value]}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {!communityLoading && !communityError && !communityResults.length && (
+                <EmptyState
+                  title={
+                    !community.length
+                      ? 'Por ahora no hay avisos publicados'
+                      : species !== 'Todas' && !search
+                        ? `Ningún aviso de ${species === 'Perro' ? 'perros' : 'gatos'} ahora mismo`
+                        : 'Sin coincidencias en la comunidad'
+                  }
+                  action={
+                    search || species !== 'Todas' ? (
+                      <button
+                        className="button button-secondary"
+                        onClick={() => {
+                          setSearch('');
+                          setSpecies('Todas');
+                        }}
+                      >
+                        Ver todos los avisos
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  {!community.length
+                    ? 'Aquí aparecen las mascotas extraviadas que sus familias deciden publicar.'
+                    : 'Prueba con otro nombre, otro sector u otra especie.'}
+                </EmptyState>
+              )}
               <div className="pets-grid">
                 {!communityLoading &&
                   !communityError &&
@@ -530,7 +584,7 @@ function Workspace() {
                       </div>
                       <div className="pet-card-body">
                         <h3>{p.name}</h3>
-                        <p>{p.breed}</p>
+                        <p>{p.breed ? p.species + ' · ' + p.breed : p.species}</p>
                         <p className="location">
                           <MapPin size={15} />
                           {p.neighborhood}
