@@ -10,8 +10,23 @@ export function Modal({ title, description, children, onClose, wide = false }: {
 }
 export function QrImage({ token, size = 180 }: { token: string; size?: number }) {
   const [src, setSrc] = useState('');
-  useEffect(() => { let active = true; QRCode.toDataURL(publicUrl(token), { width: size * 2, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#153f38', light: '#ffffff' } }).then(value => { if (active) setSrc(value); }).catch(() => {}); return () => { active = false; }; }, [token, size]);
-  return src ? <img src={src} width={size} height={size} alt="Código QR para abrir la ficha pública de la mascota" className="qr-image" /> : <span style={{ width: size, height: size }} className="qr-placeholder" aria-label="Preparando código QR" />;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setSrc('');
+    setFailed(false);
+    QRCode.toDataURL(publicUrl(token), {
+      width: size * 2, margin: 2, errorCorrectionLevel: 'M',
+      color: { dark: '#153f38', light: '#ffffff' },
+    }).then(value => {
+      if (active) setSrc(value);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [token, size]);
+  if (failed) return <p className="form-error" role="alert">No se pudo generar el QR. Puedes abrir o copiar el enlace de la ficha.</p>;
+  return src ? <img src={src} width={size} height={size} alt="Código QR para abrir la ficha pública de la mascota" className="qr-image" /> : <span style={{ width: size, height: size }} className="qr-placeholder" role="status" aria-label="Preparando código QR" />;
 }
 export function SubmitButton({ busy, children, className = 'button button-primary' }: { busy: boolean; children: ReactNode; className?: string }) { return <button className={className} type="submit" disabled={busy}>{busy ? <LoaderCircle size={18} className="spin" /> : <CheckCircle2 size={18} />}{busy ? 'Guardando…' : children}</button>; }
 export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) { return <div className="empty-state"><span className="empty-icon"><HeartHandshake size={32} /></span><h3>{title}</h3><p>{children}</p>{action}</div>; }
