@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, MapPin } from 'lucide-react';
-import { CENTRO, ubicacionDeSector } from './sectores';
+import { CENTRO, SECTORES_CONOCIDOS, mismoSector, ubicacionDeSector } from './sectores';
 import './map.css';
 
 // Mapa de los sectores donde hay ayuda registrada.
@@ -71,9 +71,14 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
   const [errorCesium, setErrorCesium] = useState('');
   const contenedor = useRef<HTMLDivElement>(null);
 
-  const ubicados = sectors
-    .map((sector) => ({ sector, punto: ubicacionDeSector(sector) }))
-    .filter((entrada): entrada is { sector: string; punto: { lat: number; lng: number } } => entrada.punto !== null);
+  // Se dibuja la ciudad entera, no solo los sectores con fichas: con dos
+  // puntos sueltos el mapa no se entiende. Los sectores sin ayuda registrada
+  // salen apagados y no se pueden pulsar, así nadie cree que hay algo ahí.
+  const conAyuda = (sector: string) => sectors.some((valor) => mismoSector(valor, sector));
+  const extras = sectors
+    .filter((sector) => ubicacionDeSector(sector) && !SECTORES_CONOCIDOS.some((c) => mismoSector(c.sector, sector)))
+    .map((sector) => ({ sector, punto: ubicacionDeSector(sector)! }));
+  const ubicados = [...SECTORES_CONOCIDOS, ...extras];
   const sinUbicacion = sectors.filter((sector) => !ubicacionDeSector(sector));
 
   useEffect(() => {
@@ -141,7 +146,16 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
             {ubicados.map(({ sector, punto }) => {
               const { x, y } = proyectar(punto.lat, punto.lng);
               const alaIzquierda = x > LADO * 0.7;
-              const activo = selected === sector;
+              const hayAyuda = conAyuda(sector);
+              const activo = Boolean(selected) && mismoSector(selected, sector);
+              if (!hayAyuda) {
+                return (
+                  <g key={sector} className="sector-map-pin sector-map-pin-vacio" aria-hidden="true">
+                    <circle cx={x} cy={y} r={5} />
+                    <text x={alaIzquierda ? x - 11 : x + 11} y={y + 4} textAnchor={alaIzquierda ? 'end' : 'start'}>{sector}</text>
+                  </g>
+                );
+              }
               return (
                 <g
                   key={sector}
@@ -149,7 +163,7 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
                   role="button"
                   tabIndex={0}
                   aria-pressed={activo}
-                  aria-label={`Sector ${sector}${activo ? '. Filtro activo, se quitará' : '. Filtrar el directorio por este sector'}`}
+                  aria-label={`Sector ${sector}, con ayuda registrada${activo ? '. Filtro activo, se quitará' : '. Filtrar el directorio por este sector'}`}
                   onClick={() => alternar(sector)}
                   onKeyDown={(evento) => {
                     if (evento.key === 'Enter' || evento.key === ' ') { evento.preventDefault(); alternar(sector); }
@@ -187,6 +201,7 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
       )}
       <p className="sector-map-note">
         Los puntos marcan el centro aproximado de cada sector, no la dirección exacta del establecimiento.
+        Los sectores en verde tienen ayuda registrada y filtran la lista al pulsarlos; los apagados todavía no.
         La dirección verificable y su fuente están en cada ficha de abajo.
         {sinUbicacion.length > 0 && ` Sin ubicación de referencia todavía: ${sinUbicacion.join(', ')}.`}
       </p>

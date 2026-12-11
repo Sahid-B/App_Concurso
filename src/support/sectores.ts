@@ -29,3 +29,19 @@ const plano = (texto: string) =>
 
 export const ubicacionDeSector = (sector: string): Punto | null =>
   SECTORES[plano(sector)] ?? null;
+
+// Todos los sectores conocidos, para dibujar la ciudad completa aunque hoy
+// solo unos pocos tengan ayuda registrada. Los que no la tienen se muestran
+// apagados: el mapa se entiende y no inventamos establecimientos.
+export const SECTORES_CONOCIDOS: { sector: string; punto: Punto }[] = [
+  { sector: 'Av. Quito', punto: SECTORES['av. quito'] },
+  { sector: 'Santa Martha', punto: SECTORES['santa martha'] },
+  { sector: 'Zaracay', punto: SECTORES['zaracay'] },
+  { sector: 'Abraham Calazacón', punto: SECTORES['abraham calazacon'] },
+  { sector: 'Río Verde', punto: SECTORES['rio verde'] },
+  { sector: 'Bombolí', punto: SECTORES['bomboli'] },
+  { sector: 'Chiguilpe', punto: SECTORES['chiguilpe'] },
+  { sector: 'Río Toachi', punto: SECTORES['rio toachi'] },
+];
+
+export const mismoSector = (a: string, b: string) => plano(a) === plano(b);

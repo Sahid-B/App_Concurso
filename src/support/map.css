@@ -2,18 +2,18 @@
    styles.css (--green, --muted, --line, --ease-out) para no abrir una segunda
    paleta que luego se desincronice. */
 .sector-map{display:grid;gap:11px;margin:0 0 22px}
-.sector-map-frame{position:relative;width:100%;aspect-ratio:1/1;max-height:430px;border:1px solid var(--line);border-radius:14px;background:#fbfcfa;overflow:hidden}
+.sector-map-frame{position:relative;width:100%;max-width:440px;aspect-ratio:1/1;border:1px solid var(--line);border-radius:14px;background:#fbfcfa;overflow:hidden}
 .sector-map-frame>svg,.sector-map-frame>.sector-map-globe{display:block;width:100%;height:100%}
 .sector-map-grid{stroke:var(--line);stroke-width:1}
 .sector-map-ring{fill:none;stroke:#dbe5dc;stroke-width:1;stroke-dasharray:4 5}
-.sector-map-ring-label{fill:var(--muted);font-size:10px}
+.sector-map-ring-label{fill:var(--muted)}
 .sector-map-center circle{fill:#b9c7bc}
-.sector-map-center text{fill:var(--muted);font-size:10px}
+.sector-map-center text{fill:var(--muted)}
 
 /* Cada sector es un botón real: se alcanza con Tab y se activa con Enter. */
 .sector-map-pin{cursor:pointer;transform-box:fill-box;transform-origin:center;transition:transform 160ms var(--ease-out)}
 .sector-map-pin circle{fill:var(--green);stroke:#fff;stroke-width:2}
-.sector-map-pin text{fill:#243d37;font-size:11px;font-weight:600;paint-order:stroke;stroke:#fbfcfa;stroke-width:3px;stroke-linejoin:round}
+.sector-map-pin text{fill:#243d37;font-weight:600;paint-order:stroke;stroke:#fbfcfa;stroke-width:3px;stroke-linejoin:round}
 .sector-map-pin[aria-pressed='true'] circle{fill:#9b562c}
 .sector-map-pin[aria-pressed='true']{transform:scale(1.18)}
 .sector-map-pin:focus-visible{outline:3px solid #4a967e;outline-offset:3px}
@@ -22,3 +22,8 @@
 .sector-map-note,.sector-map-status{margin:0;font-size:.72rem;line-height:1.55;color:var(--muted)}
 .sector-map-actions{display:flex;flex-wrap:wrap;gap:9px}
 @media(prefers-reduced-motion:reduce){.sector-map-pin{transition:none}}
+/* Sector sin ayuda registrada: da contexto geográfico pero no es pulsable. */
+.sector-map-pin-vacio{cursor:default;opacity:.45}
+.sector-map-pin-vacio circle{fill:#b9c7bc}
+.sector-map-pin-vacio text{font-weight:500}
+@media(hover:hover) and (pointer:fine){.sector-map-pin-vacio:hover{transform:none}}
