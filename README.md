@@ -11,7 +11,7 @@ Requisito: Node.js 22.18 o posterior compatible con `node:sqlite`; el mínimo de
 ```powershell
 git clone https://github.com/Sahid-B/App_Concurso.git
 cd App_Concurso
-git switch codex/huella-sd-base
+git switch main
 npm ci
 npm run dev
 ```
@@ -22,7 +22,7 @@ Si ya tienes el repositorio, guarda tus cambios antes de actualizar:
 
 ```powershell
 git fetch origin
-git switch codex/huella-sd-base
+git switch main
 git pull --ff-only
 npm ci
 npm run dev
@@ -38,6 +38,14 @@ npm run dev
 ## Alcance de esta base
 
 El backend incluye cuentas locales, sesión mediante cookie, mascotas, enlace público aleatorio, rotación del enlace, avistamientos privados, recordatorios y registro de interés en planes. La interfaz entrega el recorrido inicial; el trabajo visual y de robustez se divide en el plan del equipo.
+
+### Cuentas, fichas y QR
+
+- Al abrir sin sesión puedes registrarte, iniciar sesión o elegir una demo con datos ficticios. Desde «Mi cuenta» puedes cerrar la sesión. La demo y la cuenta propia tienen mascotas separadas.
+- «Añadir mascota» permite guardar fotografía JPG, PNG o WebP de hasta 2 MB, características, descripción pública y contacto autorizado. El botón de lápiz abre la edición de cada ficha. Las notas privadas y el microchip se gestionan en una sección desplegable.
+- «Ver ficha y QR» permite abrir o copiar el enlace y descargar el QR como PNG. Editar la fotografía o los datos conserva el mismo enlace. Renovarlo explícitamente mediante la API invalida el anterior.
+
+Para comprobar este recorrido usa una cuenta ficticia, registra una mascota con una foto de `public/images/`, edita su descripción y fotografía, recarga y verifica que los cambios permanezcan. Abre el QR antes y después de editar y compara el enlace. Cierra sesión, comprueba un acceso con contraseña incorrecta y vuelve a entrar con la correcta. Descarga el PNG desde un navegador habitual y escanéalo desde un equipo que tenga acceso al servidor. Comprueba que las notas privadas y el microchip queden fuera de la ficha pública.
 
 Los datos de demostración son ficticios. Las fotos de ejemplo son ilustrativas y no acreditan la identidad de una mascota real.
 
