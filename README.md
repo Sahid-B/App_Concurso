@@ -11,7 +11,7 @@ Requisito: Node.js 22.18 o posterior compatible con `node:sqlite`; el mínimo de
 ```powershell
 git clone https://github.com/Sahid-B/App_Concurso.git
 cd App_Concurso
-git switch codex/huella-sd-base
+git switch main
 npm ci
 npm run dev
 ```
@@ -22,7 +22,7 @@ Si ya tienes el repositorio, guarda tus cambios antes de actualizar:
 
 ```powershell
 git fetch origin
-git switch codex/huella-sd-base
+git switch main
 git pull --ff-only
 npm ci
 npm run dev
@@ -33,6 +33,8 @@ npm run dev
 - [Plan completo y responsabilidades](docs/PLAN_EQUIPO.md).
 - [Prompts para Claude Code, Said con Codex y el integrador](docs/PROMPTS.md).
 - [Arquitectura y contrato de API](docs/ARQUITECTURA.md).
+- [Estado de integración y pendientes por responsable](docs/INTEGRACION.md).
+- [Guion reproducible de la demostración](docs/DEMO.md).
 - [Reglas compartidas para agentes](AGENTS.md) y [entrada para Claude Code](CLAUDE.md).
 
 ## Alcance de esta base
@@ -59,6 +61,8 @@ npm run dev       # Interfaz y API
 npm run test      # Pruebas del servidor
 npm run build     # Comprobación TypeScript y compilación de interfaz
 npm run check     # Pruebas y compilación
+npm run smoke     # Ensayo de reencuentro y persistencia con SQLite temporal
+npm run doctor    # Diagnóstico de Node, configuración y direcciones para la demo
 npm start         # API y dist/ si ya se ejecutó build
 ```
 
@@ -66,7 +70,9 @@ Ejecuta las comprobaciones antes de integrar. Un comando documentado no implica 
 
 ## Configuración
 
-Puedes copiar `.env.example` a `.env`. Las variables son `PORT`, `APP_URL`, `DATABASE_PATH` y `NODE_ENV`. Los secretos y archivos `.env` locales permanecen fuera de Git.
+Puedes copiar `.env.example` a `.env`. Las variables son `PORT` (API), `WEB_PORT` (Vite, por defecto 5173), `APP_URL`, `DATABASE_PATH` y `NODE_ENV`. Vite toma `PORT` para apuntar a la misma API. Ambos puertos deben ser diferentes. Los secretos y archivos `.env` locales permanecen fuera de Git.
+
+`npm run check` ejecuta las pruebas del backend, compila la interfaz y ensaya el recorrido HTTP con dos cuentas y un visitante. El ensayo utiliza una base temporal que se elimina al terminar; no toca `data/huella.sqlite`. Comprueba además que los datos persisten después de reiniciar el servidor. No reemplaza la comprobación de interfaz en navegador o teléfono.
 
 Para probar el QR desde un teléfono en la misma red, abre la interfaz usando la IP accesible de la PC y genera el QR desde esa dirección. Verifica que el teléfono pueda abrirla. La geolocalización del navegador puede exigir HTTPS; la referencia escrita sigue disponible.
 

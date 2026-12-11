@@ -13,7 +13,7 @@ flowchart LR
 
 En desarrollo Vite escucha en 5173 y reenvía `/api` a Express en 3001. `npm run dev` inicia ambos procesos. Tras `npm run build`, `npm start` sirve la API y el directorio `dist/` desde Node. Los datos viven en `data/huella.sqlite`; el directorio se excluye de Git.
 
-La configuración se encuentra en `.env.example`. `server/index.mjs` carga `.env` si existe. Para un despliegue real deben configurarse URL pública, HTTPS y almacenamiento persistente, y verificarse el comportamiento de cookies y proxy en ese alojamiento.
+La configuración se encuentra en `.env.example`. `server/index.mjs` carga `.env` si existe. Vite carga `PORT` para el destino del proxy y `WEB_PORT` para la interfaz; rechaza puertos inválidos o iguales. Para un despliegue real deben configurarse URL pública, HTTPS y almacenamiento persistente, y verificarse el comportamiento de cookies y proxy en ese alojamiento.
 
 ## Datos y sesiones
 
@@ -33,6 +33,8 @@ La autorización se comprueba en cada operación privada mediante el propietario
 ## Tipos compartidos
 
 `src/types.ts` es la referencia de frontend. `Pet` contiene la ficha privada; `PublicPet` es una proyección específica. `Dashboard` agrupa usuario, mascotas, recordatorios, avistamientos e interés comercial.
+
+`PetInput`, `ReminderInput`, `SightingInput`, `RegistrationInput` y `LoginInput` describen los datos de entrada. `huellaApi` en `src/api.ts` ofrece funciones tipadas para esos recorridos. Usarlas es opcional: se conserva `api<T>(path, method, body)`. Ahora los errores son `ApiError`, compatibles con `Error`, y añaden `status` (0 en fallos de conexión). Así una pantalla puede abrir la demo solo ante un 401 y mostrar un fallo real de conexión en los demás casos. No se han cambiado endpoints ni respuestas del servidor.
 
 No hagáis público `Pet` completo. Las notas privadas, microchip, correo, propietario y coordenadas de reportes quedan fuera de la ficha pública. El teléfono se devuelve públicamente solo si `showPhone` es verdadero. La comunidad requiere `status === 'lost'` y `publishCommunity === true`; volver a casa desactiva esa publicación.
 
@@ -84,4 +86,4 @@ Los tipos de recordatorio son `Cita veterinaria`, `Vacunación indicada`, `Cuida
 
 ## Comprobación mínima
 
-Las pruebas de `tests/` deben verificar autorización entre cuentas, privacidad de proyección, rotación de token, avistamientos y recordatorios. `npm run check` ejecuta pruebas y build. El integrador también comprueba manualmente el recorrido en dos sesiones y el diseño móvil antes de declarar la entrega lista.
+Las pruebas de `tests/` verifican autorización entre cuentas, privacidad de proyección, rotación de token, avistamientos y recordatorios. `npm run check` ejecuta pruebas, build y `scripts/smoke.mjs`. Este último arranca una instancia temporal y comprueba aplicación compilada, ficha, reporte privado, recordatorio, revocación de QR y persistencia tras reiniciar. No utiliza la base de desarrollo. El integrador también comprueba manualmente el recorrido en dos sesiones y el diseño móvil antes de declarar la entrega lista.
