@@ -10,10 +10,12 @@ import {
   Copy,
   ExternalLink,
   Info,
+  Printer,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { publicUrl } from './api';
 import { toast } from 'sonner';
+import type { PosterPet } from './Poster';
 
 const QR_STYLE = {
   margin: 2,
@@ -138,14 +140,17 @@ export function QrImage({ token, size = 180 }: { token: string; size?: number })
   );
 }
 export function QrDialog({
-  name,
-  token,
+  pet,
+  demo = false,
   onClose,
 }: {
-  name: string;
-  token: string;
+  // Acepta la ficha privada y también la proyección pública de la comunidad.
+  pet: PosterPet;
+  demo?: boolean;
   onClose: () => void;
 }) {
+  const { name, publicToken: token } = pet;
+  const [poster, setPoster] = useState(false);
   const link = publicUrl(token);
   const local = isLocalOrigin();
   async function copy() {
@@ -192,6 +197,26 @@ export function QrDialog({
           <button className="button button-secondary" onClick={download}>
             <Download size={17} />
             Descargar QR
+          </button>
+          <button
+            className="button button-secondary"
+            onClick={async () => {
+              setPoster(true);
+              try {
+                const { downloadPoster } = await import('./Poster');
+                await downloadPoster(pet, demo);
+                toast.success('Cartel listo para imprimir.');
+              } catch (e) {
+                toast.error((e as Error).message);
+              } finally {
+                setPoster(false);
+              }
+            }}
+            disabled={poster}
+            aria-busy={poster}
+          >
+            <Printer size={17} />
+            {poster ? 'Preparando…' : 'Descargar cartel'}
           </button>
         </div>
         <p className="qr-hint">

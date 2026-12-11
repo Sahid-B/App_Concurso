@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Bell,
   CalendarDays,
@@ -17,7 +17,9 @@ import {
   UserRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, ApiError, dateLabel, lostDateLabel, publicUrl } from './api';
+import {
+  api, ApiError, dateLabel, fullDateLabel, lostDateLabel, publicUrl, todayInEcuador,
+} from './api';
 import { Brand, EmptyState, Modal, QrDialog } from './components';
 import PublicProfile from './PublicProfile';
 import Welcome, { AuthForm } from './Auth';
@@ -25,6 +27,7 @@ import PetEditor from './PetEditor';
 import PetForm from './PetForm';
 import LostNoticeForm from './LostNoticeForm';
 import type { Dashboard, Pet, PublicPet } from './types';
+const SupportHub = lazy(() => import('./SupportHub'));
 
 // Compara sin tildes: en Santo Domingo los sectores se escriben «Bombolí» o
 // «Río Verde», y nadie los teclea con tilde en un buscador.
@@ -35,6 +38,21 @@ const plainText = (value: string) =>
     .toLocaleLowerCase('es');
 
 type SpeciesFilter = 'Todas' | 'Perro' | 'Gato';
+type DateFilter = 'Cualquiera' | 'Semana' | 'Mes' | 'SinFecha';
+const DATE_FILTERS: { value: DateFilter; label: string }[] = [
+  { value: 'Cualquiera', label: 'Cualquier fecha' },
+  { value: 'Semana', label: 'Últimos 7 días' },
+  { value: 'Mes', label: 'Últimos 30 días' },
+  { value: 'SinFecha', label: 'Sin fecha registrada' },
+];
+
+// La fecha de pérdida es un día de calendario en Ecuador, no un instante: se
+// compara como texto «YYYY-MM-DD» para no desplazar el día por zona horaria.
+const daysBeforeToday = (days: number) => {
+  const today = new Date(`${todayInEcuador()}T12:00:00-05:00`);
+  today.setDate(today.getDate() - days);
+  return today.toISOString().slice(0, 10);
+};
 const SPECIES_FILTERS: { value: SpeciesFilter; label: string }[] = [
   { value: 'Todas', label: 'Todas' },
   { value: 'Perro', label: 'Perros' },
@@ -60,6 +78,8 @@ function Workspace() {
   const [communityLoading, setCommunityLoading] = useState(false);
   const [communityError, setCommunityError] = useState('');
   const [species, setSpecies] = useState<SpeciesFilter>('Todas');
+  const [lostWhen, setLostWhen] = useState<DateFilter>('Cualquiera');
+  const [publicQr, setPublicQr] = useState<PublicPet | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   async function refresh() {
     setData(await api<Dashboard>('/dashboard'));
@@ -114,7 +134,7 @@ function Workspace() {
     }
   }
 
-  function savedPet(saved: Pet) {
+  function applyPet(saved: Pet) {
     setData((current) => {
       if (!current) return current;
       const exists = current.pets.some((pet) => pet.id === saved.id);
@@ -126,10 +146,32 @@ function Workspace() {
       };
     });
     setSelected((current) => (current?.id === saved.id ? saved : current));
+  }
+
+  function savedPet(saved: Pet) {
+    applyPet(saved);
     setEditor(null);
     setPage('Mis mascotas');
     setSearch('');
     toast.success('La ficha de ' + saved.name + ' quedó guardada.');
+  }
+
+  // Cerrar el caso. El servidor retira la publicación comunitaria al pasar a
+  // «home», así que no hace falta tocar publishCommunity aquí.
+  async function markAtHome(pet: Pet) {
+    if (pendingAction) return;
+    const action = `home-${pet.id}`;
+    setPendingAction(action);
+    try {
+      const { id: _id, publicToken: _token, createdAt: _createdAt, ...editable } = pet;
+      const saved = await api<Pet>(`/pets/${pet.id}`, 'PUT', { ...editable, status: 'home' });
+      applyPet(saved);
+      toast.success(`${saved.name} ya está en casa. Retiramos su aviso de la comunidad.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPendingAction(null);
+    }
   }
   useEffect(() => {
     if (page !== 'Comunidad') return;
@@ -188,19 +230,41 @@ function Workspace() {
   const communityMatches = community.filter((p) =>
     plainText(p.name + ' ' + p.neighborhood).includes(plainText(search)),
   );
-  const communityResults =
-    species === 'Todas' ? communityMatches : communityMatches.filter((p) => p.species === species);
-  const speciesCounts: Record<SpeciesFilter, number> = {
-    Todas: communityMatches.length,
-    Perro: communityMatches.filter((p) => p.species === 'Perro').length,
-    Gato: communityMatches.filter((p) => p.species === 'Gato').length,
+  const matchesDate = (p: PublicPet, filter: DateFilter) => {
+    if (filter === 'Cualquiera') return true;
+    if (filter === 'SinFecha') return !p.lostDate;
+    if (!p.lostDate) return false;
+    return p.lostDate >= daysBeforeToday(filter === 'Semana' ? 7 : 30);
   };
+  const bySpecies =
+    species === 'Todas' ? communityMatches : communityMatches.filter((p) => p.species === species);
+  // Primero el aviso más reciente. Los que aún no tienen fecha van al final:
+  // no se inventa un día de pérdida para ordenarlos.
+  const communityResults = bySpecies
+    .filter((p) => matchesDate(p, lostWhen))
+    .slice()
+    .sort((a, b) => (b.lostDate || '').localeCompare(a.lostDate || ''));
+  const speciesCounts: Record<SpeciesFilter, number> = {
+    Todas: communityMatches.filter((p) => matchesDate(p, lostWhen)).length,
+    Perro: communityMatches.filter((p) => p.species === 'Perro' && matchesDate(p, lostWhen)).length,
+    Gato: communityMatches.filter((p) => p.species === 'Gato' && matchesDate(p, lostWhen)).length,
+  };
+  const dateCounts = Object.fromEntries(
+    DATE_FILTERS.map(({ value }) => [value, bySpecies.filter((p) => matchesDate(p, value)).length]),
+  ) as Record<DateFilter, number>;
+  const filtersActive = Boolean(search) || species !== 'Todas' || lostWhen !== 'Cualquiera';
+  function clearFilters() {
+    setSearch('');
+    setSpecies('Todas');
+    setLostWhen('Cualquiera');
+  }
   const nav = [
     { label: 'Inicio', icon: House },
     { label: 'Mis mascotas', icon: PawPrint },
     { label: 'Cuidado y agenda', icon: CalendarDays },
     { label: 'Comunidad', icon: Users },
     { label: 'Avistamientos', icon: Bell },
+    { label: 'Red de apoyo', icon: Users },
   ];
   return (
     <div className="app-shell">
@@ -220,6 +284,7 @@ function Workspace() {
                 setPage(label);
                 setSearch('');
                 setSpecies('Todas');
+                setLostWhen('Cualquiera');
               }}
               className={`nav-item ${page === label ? 'active' : ''}`}
               aria-current={page === label ? 'page' : undefined}
@@ -255,10 +320,12 @@ function Workspace() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={page === 'Comunidad' ? 'Nombre o sector…' : 'Buscar a tu compañero…'}
+              placeholder={
+                page === 'Comunidad' ? 'Nombre, sector o cooperativa…' : 'Buscar a tu compañero…'
+              }
               aria-label={
                 page === 'Comunidad'
-                  ? 'Buscar mascota por nombre o sector'
+                  ? 'Buscar mascota por nombre, sector o cooperativa'
                   : 'Buscar mascota por nombre'
               }
               type="search"
@@ -447,6 +514,19 @@ function Workspace() {
                           <Pencil size={18} />
                         </button>
                       </div>
+                      {pet.status === 'lost' && (
+                        <button
+                          className="button button-primary button-block at-home-button"
+                          disabled={Boolean(pendingAction)}
+                          aria-busy={pendingAction === `home-${pet.id}`}
+                          onClick={() => markAtHome(pet)}
+                        >
+                          <House size={16} />
+                          {pendingAction === `home-${pet.id}`
+                            ? 'Guardando…'
+                            : 'Ya está en casa'}
+                        </button>
+                      )}
                       <button className="button button-outline button-block lost-notice-button" onClick={() => setLostNotice(pet)}>
                         <MapPin size={16} />{pet.status === 'lost' ? 'Gestionar aviso de pérdida' : 'Activar aviso de pérdida'}
                       </button>
@@ -533,6 +613,7 @@ function Workspace() {
                 contienen datos ficticios.
               </p>
               {!communityLoading && !communityError && community.length > 0 && (
+                <div className="search-panel">
                 <fieldset className="species-filter">
                   <legend className="visually-hidden">Filtrar avisos por especie</legend>
                   {SPECIES_FILTERS.map(({ value, label }) => (
@@ -553,6 +634,37 @@ function Workspace() {
                     </label>
                   ))}
                 </fieldset>
+                <fieldset className="species-filter date-filter">
+                  <legend className="visually-hidden">Filtrar avisos por fecha de pérdida</legend>
+                  {DATE_FILTERS.map(({ value, label }) => (
+                    <label
+                      key={value}
+                      className={`species-chip ${lostWhen === value ? 'selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="perdida"
+                        value={value}
+                        checked={lostWhen === value}
+                        onChange={() => setLostWhen(value)}
+                        className="visually-hidden"
+                      />
+                      <span>{label}</span>
+                      <span className="count-pill">{dateCounts[value]}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p className="result-count" role="status" aria-live="polite">
+                  {communityResults.length === 1
+                    ? '1 aviso publicado coincide'
+                    : `${communityResults.length} avisos publicados coinciden`}
+                  {filtersActive && (
+                    <button className="text-button" onClick={clearFilters}>
+                      Quitar filtros
+                    </button>
+                  )}
+                </p>
+                </div>
               )}
               {!communityLoading && !communityError && !communityResults.length && (
                 <EmptyState
@@ -564,14 +676,8 @@ function Workspace() {
                         : 'Sin coincidencias en la comunidad'
                   }
                   action={
-                    search || species !== 'Todas' ? (
-                      <button
-                        className="button button-secondary"
-                        onClick={() => {
-                          setSearch('');
-                          setSpecies('Todas');
-                        }}
-                      >
+                    filtersActive ? (
+                      <button className="button button-secondary" onClick={clearFilters}>
                         Ver todos los avisos
                       </button>
                     ) : undefined
@@ -579,7 +685,7 @@ function Workspace() {
                 >
                   {!community.length
                     ? 'Aquí aparecen las mascotas extraviadas que sus familias deciden publicar.'
-                    : 'Prueba con otro nombre, otro sector u otra especie.'}
+                    : 'Prueba con otro nombre, otro sector, otra especie u otra fecha.'}
                 </EmptyState>
               )}
               <div className="pets-grid">
@@ -607,6 +713,13 @@ function Workspace() {
                         >
                           Abrir ficha pública
                         </a>
+                        <button
+                          className="button button-outline button-block"
+                          onClick={() => setPublicQr(p)}
+                        >
+                          <QrCode size={16} />
+                          Ver QR y descargar afiche
+                        </button>
                       </div>
                     </article>
                   ))}
@@ -622,6 +735,10 @@ function Workspace() {
                       {report.petName} · {report.seen ? 'REVISADO' : 'NUEVO AVISO'}
                     </span>
                     <h3>{report.location}</h3>
+                    <time className="report-date" dateTime={report.createdAt}>
+                      <CalendarDays size={15} />
+                      {fullDateLabel(report.createdAt)}
+                    </time>
                     <p>{report.note}</p>
                     <p className="muted">
                       {report.name}
@@ -657,6 +774,7 @@ function Workspace() {
                 verlos.
               </EmptyState>
             ))}
+          {page === 'Red de apoyo' && <Suspense fallback={<p role="status">Abriendo la red de apoyo…</p>}><SupportHub user={data.user} reports={data.reports} onChanged={() => { void refresh().catch(e => toast.error(e.message)); }} /></Suspense>}
           <footer className="workspace-footer">
             <span>
               <PawPrint size={15} />
@@ -668,8 +786,8 @@ function Workspace() {
       </div>
       {selected && (
         <QrDialog
-          name={selected.name}
-          token={selected.publicToken}
+          pet={selected}
+          demo={data.user.demo}
           onClose={() => setSelected(undefined)}
         />
       )}
@@ -685,6 +803,9 @@ function Workspace() {
             }}
           />
         ))}
+      {publicQr && (
+        <QrDialog pet={publicQr} demo={publicQr.demo} onClose={() => setPublicQr(null)} />
+      )}
       {lostNotice && <LostNoticeForm pet={lostNotice} onClose={() => setLostNotice(null)} onSaved={(pet) => {
         savedPet(pet);
         setLostNotice(null);

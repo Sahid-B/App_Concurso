@@ -5,6 +5,9 @@ import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
 import { installSocialAuth } from './social-auth.mjs';
+import { installDirectory } from './directory.mjs';
+import { installFamily } from './family.mjs';
+import { installMessaging } from './messaging.mjs';
 
 const token = () => randomBytes(24).toString('base64url');
 const now = () => new Date().toISOString();
@@ -132,6 +135,9 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     insertPet('community-demo', { ...luna, name: 'Rocky', breed: 'Mestizo', photo: '/images/rocky.jpg', sex: 'Macho', neighborhood: 'Bombolí', status: 'lost', lastSeen: 'Ejemplo: cerca del parque del sector.', publishCommunity: true });
     insertPet('community-demo', { ...luna, name: 'Nala', species: 'Gato', breed: 'Mestiza', photo: '/images/nala.jpg', color: 'Atigrado', neighborhood: 'Río Verde', status: 'lost', lastSeen: 'Ejemplo: alrededor de la cancha del barrio.', publishCommunity: true });
   }
+  const family = installFamily({ app, db, auth, limit, ownedPet, pet, now });
+  installDirectory({ app, db, auth, limit, photoSchema, now, seed });
+  const messaging = installMessaging({ app, db, auth, limit, getUser, ownedPet, pet, now, accessPet: family.accessPet });
   app.get('/api/health', (_, res) => res.json({ ok: true }));
   app.get('/api/session', (req, res) => { const user = getUser(req); if (!user) return res.status(401).json({ error: 'Sin sesión.' }); res.json(safeUser(user)); });
   app.post('/api/demo', limit('demo', 20, 3_600_000), (req, res) => {
@@ -177,10 +183,12 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     res.status(201).json(insertPet(req.user.id, data));
   });
   app.put('/api/pets/:id', auth, (req, res) => {
-    if (!ownedPet(req.params.id, req.user.id)) return res.status(404).json({ error: 'Mascota no encontrada.' });
+    const existing = ownedPet(req.params.id, req.user.id);
+    if (!existing) return res.status(404).json({ error: 'Mascota no encontrada.' });
     const data = petSchema.parse(req.body);
     if (data.status === 'home') data.publishCommunity = false;
     db.prepare('UPDATE pets SET data=? WHERE id=? AND owner_id=?').run(JSON.stringify(data), req.params.id, req.user.id);
+    if (JSON.parse(existing.data).status !== data.status) messaging.recordCaseEvent(existing.id, req.user.id, data.status, data.status === 'home' ? 'Regreso a casa confirmado.' : 'Se activó el aviso de pérdida.');
     res.json(pet(ownedPet(req.params.id, req.user.id)));
   });
   app.post('/api/pets/:id/rotate-token', auth, (req, res) => {
@@ -195,6 +203,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     // Modifica solo el aviso: conserva foto, contacto, permisos y notas de la ficha.
     const data = petSchema.parse({ ...JSON.parse(row.data), ...notice });
     db.prepare('UPDATE pets SET data=? WHERE id=? AND owner_id=?').run(JSON.stringify(data), row.id, req.user.id);
+    messaging.recordCaseEvent(row.id, req.user.id, data.status === 'lost' ? 'lost' : 'home', data.status === 'lost' ? 'Aviso de pérdida actualizado.' : 'Regreso a casa confirmado.');
     res.json(pet(ownedPet(row.id, req.user.id)));
   });
   app.delete('/api/pets/:id', auth, (req, res) => {
@@ -215,6 +224,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     if (!row) return res.status(404).json({ error: 'Ficha no encontrada.' });
     const data = z.object({ name: optionalText(60), contact: optionalText(100), location: z.string().trim().min(3, 'Indica dónde la viste.').max(200), note: z.string().trim().min(5, 'Cuéntanos un poco más.').max(600), coordinates: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).optional() }).parse(req.body);
     db.prepare('INSERT INTO reports VALUES(?,?,?,?,?)').run(randomUUID(), row.id, JSON.stringify(data), 0, now());
+    messaging.recordCaseEvent(row.id, null, 'sighting', 'Se recibió un avistamiento privado.');
     res.status(201).json({ ok: true });
   });
   app.patch('/api/reports/:id', auth, (req, res) => {
@@ -225,18 +235,38 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
   app.post('/api/reminders', auth, (req, res) => {
     const data = reminderSchema.parse(req.body);
     if (!ownedPet(data.petId, req.user.id)) return res.status(404).json({ error: 'Mascota no encontrada.' });
-    const id = randomUUID(); db.prepare('INSERT INTO reminders VALUES(?,?,?,?)').run(id, req.user.id, data.petId, JSON.stringify(data)); res.status(201).json({ ...data, id });
+    const id = randomUUID();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('INSERT INTO reminders VALUES(?,?,?,?)').run(id, req.user.id, data.petId, JSON.stringify(data));
+      family.recordReminderChange(data.petId, req.user.id, data.title, `Recordatorio para ${data.date}.`, 'reminder-created');
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    res.status(201).json({ ...data, id });
   });
   app.patch('/api/reminders/:id', auth, (req, res) => {
     const row = db.prepare('SELECT * FROM reminders WHERE id=? AND owner_id=?').get(req.params.id, req.user.id);
     if (!row) return res.status(404).json({ error: 'Recordatorio no encontrado.' });
     const { done } = z.object({ done: z.boolean() }).parse(req.body);
-    const data = { ...JSON.parse(row.data), done };
-    db.prepare('UPDATE reminders SET data=? WHERE id=?').run(JSON.stringify(data), row.id); res.json({ ...data, id: row.id });
+    const before = JSON.parse(row.data);
+    const data = { ...before, done };
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE reminders SET data=? WHERE id=?').run(JSON.stringify(data), row.id);
+      if (before.done !== done) family.recordReminderChange(row.pet_id, req.user.id, data.title, done ? 'Marcado como realizado.' : 'Se volvió a marcar como pendiente.', done ? 'reminder-completed' : 'reminder-reopened');
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    res.json({ ...data, id: row.id });
   });
   app.delete('/api/reminders/:id', auth, (req, res) => {
-    const result = db.prepare('DELETE FROM reminders WHERE id=? AND owner_id=?').run(req.params.id, req.user.id);
-    if (!result.changes) return res.status(404).json({ error: 'Recordatorio no encontrado.' });
+    const reminder = db.prepare('SELECT * FROM reminders WHERE id=? AND owner_id=?').get(req.params.id, req.user.id);
+    if (!reminder) return res.status(404).json({ error: 'Recordatorio no encontrado.' });
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('DELETE FROM reminders WHERE id=? AND owner_id=?').run(req.params.id, req.user.id);
+      family.recordReminderChange(reminder.pet_id, req.user.id, JSON.parse(reminder.data).title, 'Recordatorio eliminado.', 'reminder-deleted');
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
     res.json({ ok: true });
   });
   app.post('/api/plan-interest', auth, (req, res) => {
@@ -255,5 +285,5 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     if (error instanceof SyntaxError && 'body' in error) return res.status(400).json({ error: 'Solicitud JSON no válida.' });
     console.error('Error de servidor:', error.message); res.status(500).json({ error: 'No pudimos completar la solicitud. Vuelve a intentar.' });
   });
-  return { app, db, close: () => db.close() };
+  return { app, db, close: () => { messaging.close(); db.close(); } };
 }

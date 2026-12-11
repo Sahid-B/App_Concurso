@@ -134,14 +134,18 @@ test('los recordatorios persisten, se completan y están aislados entre cuentas'
   const { data: created } = await owner('/pets', 'POST', petData);
   const data = { petId: created.id, title: 'Control de prueba', kind: 'Cita veterinaria', date: '2026-12-20' };
   const reminder = await owner('/reminders', 'POST', data); assert.equal(reminder.status, 201);
+  assert.equal((await owner(`/pets/${created.id}/care`)).data.history[0].action, 'reminder-created');
   assert.equal((await owner('/dashboard')).data.reminders[0].done, false);
   assert.equal((await other(`/reminders/${reminder.data.id}`, 'PATCH', { done: true })).status, 404);
   assert.equal((await owner(`/reminders/${reminder.data.id}`, 'PATCH', { done: true })).status, 200);
+  assert.equal((await owner(`/reminders/${reminder.data.id}`, 'PATCH', { done: true })).status, 200);
+  assert.equal((await owner(`/pets/${created.id}/care`)).data.history.filter(item => item.action === 'reminder-completed').length, 1);
   assert.equal((await owner('/dashboard')).data.reminders[0].done, true);
   assert.equal((await owner('/reminders', 'POST', { ...data, date: '2026-02-30' })).status, 400);
   assert.equal((await owner(`/reminders/${reminder.data.id}`, 'PATCH', { done: 'true' })).status, 400);
   assert.equal((await other(`/reminders/${reminder.data.id}`, 'DELETE')).status, 404);
   assert.equal((await owner(`/reminders/${reminder.data.id}`, 'DELETE')).status, 200);
+  assert.equal((await owner(`/pets/${created.id}/care`)).data.history[0].action, 'reminder-deleted');
   assert.equal((await owner('/dashboard')).data.reminders.length, 0);
 });
 
