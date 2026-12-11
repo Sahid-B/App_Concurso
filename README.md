@@ -1,6 +1,6 @@
 # Huella SD
 
-Identificación digital de mascotas y coordinación del reencuentro con su familia en Santo Domingo de los Tsáchilas. Proyecto propio inspirado en el problema abordado por AnymalApp; no es una copia de su código ni un producto afiliado.
+Identificación digital de mascotas y coordinación del reencuentro con su familia en Santo Domingo de los Tsáchilas. Proyecto propio inspirado en el problema abordado por AnymalApp; no es una copia de su código ni un producto afiliado
 
 La base combina React y TypeScript con una API Express y SQLite local. El QR abre una ficha pública; el propietario conserva un espacio privado para gestionar mascotas, avistamientos y cuidados.
 
