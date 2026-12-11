@@ -134,10 +134,29 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
       demo: Boolean(db.prepare('SELECT demo FROM users WHERE id=?').get(row.owner_id)?.demo) };
   }
   const luna = { name: 'Luna', species: 'Perro', breed: 'Golden retriever', age: '3 años', sex: 'Hembra', color: 'Dorado', photo: '/images/luna.jpg', neighborhood: 'Los Rosales', contactName: 'Familia de Luna', publicNotes: 'Soy muy cariñosa. Si me encuentras, acércate con calma y avisa a mi familia.', privateNotes: 'Ejemplo de nota privada: aquí puedes guardar información que solo verá tu cuenta.', microchip: 'EJEMPLO-001' };
-  if (seed && !db.prepare("SELECT id FROM users WHERE id='community-demo'").get()) {
-    db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?)').run('community-demo', 'Comunidad de ejemplo', null, null, 1, now());
-    insertPet('community-demo', { ...luna, name: 'Rocky', breed: 'Mestizo', photo: '/images/rocky.jpg', sex: 'Macho', neighborhood: 'Bombolí', status: 'lost', lastSeen: 'Ejemplo: cerca del parque del sector.', publishCommunity: true });
-    insertPet('community-demo', { ...luna, name: 'Nala', species: 'Gato', breed: 'Mestiza', photo: '/images/nala.jpg', color: 'Atigrado', neighborhood: 'Río Verde', status: 'lost', lastSeen: 'Ejemplo: alrededor de la cancha del barrio.', publishCommunity: true });
+  if (seed) {
+    // Avisos de ejemplo de la comunidad. Dan contenido a la comunidad, a los
+    // filtros por sector y por fecha y al mapa durante la demostración.
+    // Cuelgan de la cuenta «community-demo», que tiene demo en 1, así que la
+    // interfaz los rotula como ejemplo y nadie los toma por casos reales.
+    // Las fechas son relativas al día de hoy para que los filtros de 7 y 30
+    // días siempre tengan resultados, sin importar cuándo se haga la demo.
+    // La siembra se hace mascota por mascota: en una base ya creada se añaden
+    // solo las que falten, en vez de omitirlas todas porque la cuenta existe.
+    if (!db.prepare("SELECT id FROM users WHERE id='community-demo'").get()) {
+      db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?)').run('community-demo', 'Comunidad de ejemplo', null, null, 1, now());
+    }
+    const diasAtras = dias => { const fecha = new Date(); fecha.setDate(fecha.getDate() - dias); return fecha.toISOString().slice(0, 10); };
+    const avisosDeEjemplo = [
+      { ...luna, name: 'Rocky', breed: 'Mestizo', photo: '/images/rocky.jpg', sex: 'Macho', neighborhood: 'Bombolí', status: 'lost', lostDate: diasAtras(1), lastSeen: 'Ejemplo: cerca del parque del sector.', publishCommunity: true },
+      { ...luna, name: 'Nala', species: 'Gato', breed: 'Mestiza', photo: '/images/nala.jpg', color: 'Atigrado', neighborhood: 'Río Verde', status: 'lost', lostDate: diasAtras(3), lastSeen: 'Ejemplo: alrededor de la cancha del barrio.', publishCommunity: true },
+      { ...luna, name: 'Canela', breed: 'Mestiza', photo: '/images/luna.jpg', sex: 'Hembra', color: 'Café claro', neighborhood: 'Santa Martha', status: 'lost', lostDate: diasAtras(6), lastSeen: 'Ejemplo: salió por la puerta de atrás y no volvió.', publishCommunity: true },
+      { ...luna, name: 'Zeus', breed: 'Pastor mestizo', photo: '/images/rocky.jpg', sex: 'Macho', color: 'Negro con café', neighborhood: 'Zaracay', status: 'lost', lostDate: diasAtras(9), lastSeen: 'Ejemplo: se asustó con la pirotecnia y corrió hacia la avenida.', publishCommunity: true },
+      { ...luna, name: 'Michi', species: 'Gato', breed: 'Mestizo', photo: '/images/nala.jpg', sex: 'Macho', color: 'Blanco y negro', neighborhood: 'Abraham Calazacón', status: 'lost', lostDate: diasAtras(18), lastSeen: 'Ejemplo: lo vieron sobre los techos de la cuadra.', publishCommunity: true },
+      { ...luna, name: 'Pepa', species: 'Gato', breed: 'Europeo de pelo corto', photo: '/images/milo.jpg', sex: 'Hembra', color: 'Anaranjado', neighborhood: 'Chiguilpe', status: 'lost', lostDate: diasAtras(27), lastSeen: 'Ejemplo: desapareció después de la feria del sector.', publishCommunity: true },
+    ];
+    const yaSembrada = db.prepare("SELECT id FROM pets WHERE owner_id='community-demo' AND json_extract(data,'$.name')=?");
+    for (const aviso of avisosDeEjemplo) if (!yaSembrada.get(aviso.name)) insertPet('community-demo', aviso);
   }
   const family = installFamily({ app, db, auth, limit, ownedPet, pet, now });
   installDirectory({ app, db, auth, limit, photoSchema, now, seed });
