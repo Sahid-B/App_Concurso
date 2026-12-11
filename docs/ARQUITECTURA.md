@@ -1,0 +1,87 @@
+# Arquitectura y contrato de Huella SD
+
+## Componentes
+
+```mermaid
+flowchart LR
+  A[React y TypeScript] --> B[Cliente src/api.ts]
+  B --> C[API Express /api]
+  C --> D[SQLite local]
+  E[Persona que encuentra la mascota] --> F[Ficha pública /p/token]
+  F --> C
+```
+
+En desarrollo Vite escucha en 5173 y reenvía `/api` a Express en 3001. `npm run dev` inicia ambos procesos. Tras `npm run build`, `npm start` sirve la API y el directorio `dist/` desde Node. Los datos viven en `data/huella.sqlite`; el directorio se excluye de Git.
+
+La configuración se encuentra en `.env.example`. `server/index.mjs` carga `.env` si existe. Para un despliegue real deben configurarse URL pública, HTTPS y almacenamiento persistente, y verificarse el comportamiento de cookies y proxy en ese alojamiento.
+
+## Datos y sesiones
+
+| Tabla | Responsabilidad |
+| --- | --- |
+| `users` | Nombre, correo único, hash de contraseña, indicador de demo y fecha. |
+| `sessions` | Hash de token aleatorio, propietario y expiración. |
+| `pets` | Propietario, token público aleatorio, datos y fecha. |
+| `reports` | Avistamientos asociados a mascota, lectura y fecha. |
+| `reminders` | Cuidados del propietario asociados a una mascota. |
+| `interests` | Interés declarado por un plan; no representa pagos. |
+
+Las contraseñas se derivan mediante `scrypt` con sal aleatoria. El navegador recibe una cookie `huella_session` HttpOnly y SameSite Strict, con duración de siete días; en modo producción se configura Secure. Los tokens públicos de fichas se generan con aleatoriedad criptográfica y pueden renovarse.
+
+La autorización se comprueba en cada operación privada mediante el propietario autenticado. Conocer el ID de una mascota no concede permiso para editarla.
+
+## Tipos compartidos
+
+`src/types.ts` es la referencia de frontend. `Pet` contiene la ficha privada; `PublicPet` es una proyección específica. `Dashboard` agrupa usuario, mascotas, recordatorios, avistamientos e interés comercial.
+
+No hagáis público `Pet` completo. Las notas privadas, microchip, correo, propietario y coordenadas de reportes quedan fuera de la ficha pública. El teléfono se devuelve públicamente solo si `showPhone` es verdadero. La comunidad requiere `status === 'lost'` y `publishCommunity === true`; volver a casa desactiva esa publicación.
+
+## Endpoints
+
+Todas las rutas parten de `/api`. Los errores de la API utilizan `{ "error": "mensaje" }`. Los cuerpos JSON y los tipos vigentes deben cotejarse con `server/app.mjs` antes de implementar cambios.
+
+| Método y ruta | Acceso | Resultado o efecto |
+| --- | --- | --- |
+| `GET /health` | Público | Estado de la API. |
+| `GET /session` | Sesión | Usuario seguro; 401 si no hay sesión. |
+| `POST /demo` | Público, limitado | Reutiliza sesión existente o crea un espacio de prueba con datos ficticios. |
+| `POST /register` | Público, limitado | `{name,email,password}`; crea cuenta y sesión. Contraseña mínima de diez caracteres. |
+| `POST /login` | Público, limitado | `{email,password}`; crea sesión. |
+| `POST /logout` | Sesión si existe | Revoca token y limpia cookie. |
+| `GET /dashboard` | Propietario | `{user,pets,reminders,reports,interest}` de la cuenta. |
+| `POST /pets` | Propietario | Crea ficha validada. Máximo actual de veinte mascotas por cuenta. |
+| `PUT /pets/:id` | Dueño | Reemplaza datos editables validados de su mascota. |
+| `POST /pets/:id/rotate-token` | Dueño | Renueva token; el enlace anterior deja de abrir la ficha. |
+| `DELETE /pets/:id` | Dueño | Elimina mascota y recursos dependientes. |
+| `GET /public/pets/:token` | Público | Proyección `PublicPet`; no devuelve la ficha privada. |
+| `GET /community` | Público | Fichas extraviadas con publicación consentida. |
+| `POST /public/pets/:token/reports` | Público, limitado | Crea aviso privado para el dueño de la mascota. |
+| `PATCH /reports/:id` | Dueño | Marca su avistamiento como leído. |
+| `POST /reminders` | Dueño | Crea `{petId,title,kind,date,done}`. |
+| `PATCH /reminders/:id` | Dueño | Modifica `{done}`. |
+| `DELETE /reminders/:id` | Dueño | Elimina su recordatorio. |
+| `POST /plan-interest` | Propietario | `{plan: "Familiar" | "Comunidad"}`; guarda interés sin cobrar. |
+
+## Datos de mascota
+
+Los campos editables son `name`, `species`, `breed`, `age`, `sex`, `color`, `photo`, `status`, `neighborhood`, `lastSeen`, `publicNotes`, `privateNotes`, `microchip`, `contactPhone`, `contactName`, `showPhone` y `publishCommunity`.
+
+`species` admite `Perro` o `Gato`; `sex`, `Hembra` o `Macho`; `status`, `home` o `lost`. La foto admite imágenes de ejemplo permitidas o una imagen JPG, PNG o WebP codificada como data URL y validada, de hasta 2 MB. La API limita la solicitud JSON a 4 MB.
+
+Un avistamiento requiere `location` y `note`. `name` y `contact` son opcionales. `coordinates`, si el usuario decide compartirlas, contiene `latitude` y `longitude` dentro de sus rangos válidos. Esas coordenadas solo se entregan al propietario en su bandeja.
+
+Los tipos de recordatorio son `Cita veterinaria`, `Vacunación indicada`, `Cuidado diario` y `Otro`; la fecha usa `YYYY-MM-DD`. El sistema organiza indicaciones del propietario y no genera prescripciones ni consejos veterinarios.
+
+## Límites actuales
+
+- Base SQLite de una instancia; todavía no hay sincronización de nube ni despliegue configurado.
+- La cookie protege el acceso desde navegador; los límites de solicitudes se mantienen en memoria de esa instancia.
+- No hay verificación de correo, recuperación de contraseña ni auditoría completa de cuenta.
+- Las imágenes se almacenan dentro del JSON de mascota; antes de escalar se debe evaluar almacenamiento de objetos y límites operativos.
+- Los avisos se consultan dentro de la app; no se envían notificaciones externas.
+- La demo comunitaria usa ejemplos ficticios y debe permanecer identificada como tal.
+- El QR apunta al origen desde el que se genera; una dirección local no equivale a una URL pública.
+
+## Comprobación mínima
+
+Las pruebas de `tests/` deben verificar autorización entre cuentas, privacidad de proyección, rotación de token, avistamientos y recordatorios. `npm run check` ejecuta pruebas y build. El integrador también comprueba manualmente el recorrido en dos sesiones y el diseño móvil antes de declarar la entrega lista.
