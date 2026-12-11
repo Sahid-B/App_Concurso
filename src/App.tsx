@@ -18,10 +18,11 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, dateLabel, publicUrl } from './api';
-import { Brand, EmptyState, Modal, QrImage } from './components';
+import { Brand, EmptyState, Modal, QrDialog } from './components';
 import PublicProfile from './PublicProfile';
 import Welcome, { AuthForm } from './Auth';
 import PetEditor from './PetEditor';
+import PetForm from './PetForm';
 import type { Dashboard, Pet, PublicPet } from './types';
 
 export default function App() {
@@ -600,43 +601,24 @@ function Workspace() {
         </main>
       </div>
       {selected && (
-        <Modal
-          title={`La huella de ${selected.name}`}
-          description="Este QR abre su ficha pública. Las notas privadas permanecen en tu cuenta."
+        <QrDialog
+          name={selected.name}
+          token={selected.publicToken}
           onClose={() => setSelected(undefined)}
-        >
-          <div className="qr-dialog">
-            <QrImage token={selected.publicToken} downloadName={selected.name} />
-            <p>Escanea con la cámara de tu celular.</p>
-            <a
-              className="button button-primary"
-              href={publicUrl(selected.publicToken)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Abrir ficha pública
-            </a>
-            <button
-              className="button button-secondary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(publicUrl(selected.publicToken));
-                  toast.success('Enlace copiado.');
-                } catch {
-                  toast.error('No se pudo copiar. Abre la ficha y copia su dirección.');
-                }
-              }}
-            >
-              Copiar enlace
-            </button>
-            <p className="small muted">
-              Para abrirla desde otro dispositivo, el enlace debe usar una dirección accesible desde
-              ese equipo.
-            </p>
-          </div>
-        </Modal>
+        />
       )}
-      {editor && <PetEditor pet={editor.pet} onSaved={savedPet} onClose={() => setEditor(null)} />}
+      {editor &&
+        (editor.pet ? (
+          <PetEditor pet={editor.pet} onSaved={savedPet} onClose={() => setEditor(null)} />
+        ) : (
+          <PetForm
+            onClose={() => setEditor(null)}
+            onCreated={(pet) => {
+              savedPet(pet);
+              setSelected(pet);
+            }}
+          />
+        ))}
       {accountOpen && (
         <Modal
           title={data.user.demo ? 'Tu familia, en tu propia cuenta' : 'Mi cuenta'}

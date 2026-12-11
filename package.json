@@ -13,7 +13,9 @@
     "build": "tsc -b && vite build",
     "start": "node server/index.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "npm run test && npm run build"
+    "check": "npm run test && npm run build && npm run smoke",
+    "smoke": "node scripts/smoke.mjs",
+    "doctor": "node scripts/doctor.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

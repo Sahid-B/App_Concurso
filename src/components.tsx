@@ -1,8 +1,43 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
-import { PawPrint, X, LoaderCircle, CheckCircle2, HeartHandshake, Download } from 'lucide-react';
+import {
+  PawPrint,
+  X,
+  LoaderCircle,
+  CheckCircle2,
+  HeartHandshake,
+  Download,
+  Copy,
+  ExternalLink,
+  Info,
+} from 'lucide-react';
 import QRCode from 'qrcode';
 import { publicUrl } from './api';
+import { toast } from 'sonner';
+
+const QR_STYLE = {
+  margin: 2,
+  errorCorrectionLevel: 'M' as const,
+  color: { dark: '#153f38', light: '#ffffff' },
+};
+const fileSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'mascota';
+function isLocalOrigin() {
+  const host = window.location.hostname;
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.local') ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  );
+}
 
 export function Brand({ light = false }: { light?: boolean }) {
   return (
@@ -61,27 +96,14 @@ export function Modal({
     </Dialog.Root>
   );
 }
-export function QrImage({
-  token,
-  size = 180,
-  downloadName,
-}: {
-  token: string;
-  size?: number;
-  downloadName?: string;
-}) {
+export function QrImage({ token, size = 180 }: { token: string; size?: number }) {
   const [src, setSrc] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     setSrc('');
     setFailed(false);
-    QRCode.toDataURL(publicUrl(token), {
-      width: size * 4,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#153f38', light: '#ffffff' },
-    })
+    QRCode.toDataURL(publicUrl(token), { width: size * 2, ...QR_STYLE })
       .then((value) => {
         if (active) setSrc(value);
       })
@@ -98,32 +120,88 @@ export function QrImage({
         No se pudo generar el QR. Puedes abrir o copiar el enlace de la ficha.
       </p>
     );
-  if (!src)
-    return (
-      <span
-        style={{ width: size, height: size }}
-        className="qr-placeholder"
-        role="status"
-        aria-label="Preparando código QR"
-      />
-    );
-  const filename = (downloadName || 'mascota').replace(/[^\p{L}\p{N}_-]+/gu, '-');
+  return src ? (
+    <img
+      src={src}
+      width={size}
+      height={size}
+      alt="Código QR para abrir la ficha pública de la mascota"
+      className="qr-image"
+    />
+  ) : (
+    <span
+      style={{ width: size, height: size }}
+      className="qr-placeholder"
+      role="status"
+      aria-label="Preparando código QR"
+    />
+  );
+}
+export function QrDialog({
+  name,
+  token,
+  onClose,
+}: {
+  name: string;
+  token: string;
+  onClose: () => void;
+}) {
+  const link = publicUrl(token);
+  const local = isLocalOrigin();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Enlace copiado.');
+    } catch {
+      toast.error('No se pudo copiar. Selecciona el enlace y cópialo a mano.');
+    }
+  }
+  async function download() {
+    try {
+      const image = await QRCode.toDataURL(link, { width: 1024, ...QR_STYLE });
+      const anchor = document.createElement('a');
+      anchor.href = image;
+      anchor.download = `huella-sd-${fileSlug(name)}.png`;
+      anchor.click();
+      toast.success('QR preparado para descargar.');
+    } catch {
+      toast.error('No pudimos generar la imagen del QR.');
+    }
+  }
   return (
-    <div className="qr-download">
-      <img
-        src={src}
-        width={size}
-        height={size}
-        alt="Código QR para abrir la ficha pública de la mascota"
-        className="qr-image"
-      />
-      {downloadName && (
-        <a href={src} download={`huella-${filename}.png`} className="button button-secondary">
-          <Download size={18} />
-          Descargar QR
-        </a>
-      )}
-    </div>
+    <Modal
+      title={`La huella de ${name}`}
+      description="Este QR abre su ficha pública. Las notas privadas, el microchip y los avistamientos quedan en tu cuenta."
+      onClose={onClose}
+    >
+      <div className="qr-dialog">
+        <QrImage token={token} />
+        <p className="small muted">Apunta la cámara del celular al código, o comparte el enlace.</p>
+        <p className="qr-link" title={link}>
+          {link}
+        </p>
+        <div className="qr-actions">
+          <a className="button button-primary" href={link} target="_blank" rel="noreferrer">
+            <ExternalLink size={17} />
+            Abrir ficha
+          </a>
+          <button className="button button-secondary" onClick={copy}>
+            <Copy size={17} />
+            Copiar enlace
+          </button>
+          <button className="button button-secondary" onClick={download}>
+            <Download size={17} />
+            Descargar QR
+          </button>
+        </div>
+        <p className="qr-hint">
+          <Info size={15} />
+          {local
+            ? 'Esta dirección pertenece a tu computadora o a tu red local: otro celular solo podrá abrirla si está en la misma red. Para usarla fuera de casa hace falta publicar la aplicación en una dirección de internet.'
+            : 'Para imprimirla en su placa o collar, descarga el PNG y comprueba antes que el enlace abra su ficha desde otro dispositivo.'}
+        </p>
+      </div>
+    </Modal>
   );
 }
 export function SubmitButton({

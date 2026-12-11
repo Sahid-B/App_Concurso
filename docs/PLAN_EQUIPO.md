@@ -1,6 +1,6 @@
 # Plan del equipo: Huella SD
 
-Este documento sirve para empezar a trabajar en paralelo desde la rama `codex/huella-sd-base`. La publicación de la rama y las comprobaciones finales las realiza el integrador; consulta en GitHub el estado real antes de comenzar.
+La base ya está integrada en `main`. Este documento sirve para trabajar en paralelo desde esa rama. `codex/huella-sd-base` conserva la primera entrega; no es la referencia para cambios posteriores. Consulta `docs/INTEGRACION.md` para conocer las entregas y pendientes actuales.
 
 ## Producto y demostración
 
@@ -43,7 +43,7 @@ Cada persona ejecuta `npm ci` en su clon. Desde la base común:
 
 ```powershell
 git fetch origin
-git switch codex/huella-sd-base
+git switch main
 git pull --ff-only
 ```
 
@@ -53,7 +53,7 @@ Cada entrega debe indicar: commit de partida, archivos cambiados, comportamiento
 
 ## Contrato que se congela al comenzar
 
-El contrato vigente está en `docs/ARQUITECTURA.md` y en `src/types.ts`. Conservad `/api`, la cookie `huella_session`, `status: home | lost`, `showPhone`, `publishCommunity` y la separación entre `Pet` y `PublicPet`.
+El contrato vigente está en `docs/ARQUITECTURA.md` y en `src/types.ts`. Conservad `/api`, la cookie `huella_session`, `status: home | lost`, `showPhone`, `publishCommunity` y la separación entre `Pet` y `PublicPet`. Los tipos de entrada y `huellaApi` permiten implementar formularios sin reconstruir rutas. La función `api(path, method, body)` existente sigue disponible y compatible.
 
 Cuando sea imprescindible cambiar un contrato, Said propone el cambio al integrador, este ajusta los tipos y lo comunica a Claude. No se modifica un campo silenciosamente desde un solo lado.
 
