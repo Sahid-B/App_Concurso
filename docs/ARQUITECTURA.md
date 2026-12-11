@@ -25,6 +25,8 @@ La configuración se encuentra en `.env.example`. `server/index.mjs` carga `.env
 | `reports` | Avistamientos asociados a mascota, lectura y fecha. |
 | `reminders` | Cuidados del propietario asociados a una mascota. |
 | `interests` | Interés declarado por un plan; no representa pagos. |
+| `oauth_identities` | Identidad estable por proveedor y usuario; nunca se vincula solo por correo. |
+| `oauth_requests` | Estado temporal de acceso social, hash de cookie, nonce o verificador PKCE y expiración. |
 
 Las contraseñas se derivan mediante `scrypt` con sal aleatoria. El navegador recibe una cookie `huella_session` HttpOnly y SameSite Strict, con duración de siete días; en modo producción se configura Secure. Los tokens públicos de fichas se generan con aleatoriedad criptográfica y pueden renovarse.
 
@@ -50,6 +52,11 @@ Todas las rutas parten de `/api`. Los errores de la API utilizan `{ "error": "me
 | `POST /register` | Público, limitado | `{name,email,password}`; crea cuenta y sesión. Contraseña mínima de diez caracteres. |
 | `POST /login` | Público, limitado | `{email,password}`; crea sesión. |
 | `POST /logout` | Sesión si existe | Revoca token y limpia cookie. |
+| `GET /auth/config` | Público | ID público de Google y disponibilidad de GitHub. Nunca devuelve secretos. |
+| `POST /auth/google/start` | Público, limitado | Genera nonce y cookie HttpOnly de acceso temporal. |
+| `POST /auth/google` | Público, limitado | Verifica `{credential}` con la biblioteca oficial, audiencia, nonce y correo verificado; crea o reutiliza identidad y sesión. |
+| `GET /auth/github/start` | Público, limitado | Redirige al proveedor con state y desafío S256 PKCE. |
+| `GET /auth/github/callback` | Público, limitado | Consume state, intercambia código en servidor, exige correo principal verificado y abre sesión. |
 | `GET /dashboard` | Propietario | `{user,pets,reminders,reports,interest}` de la cuenta. |
 | `POST /pets` | Propietario | Crea ficha validada. Máximo actual de veinte mascotas por cuenta. |
 | `PUT /pets/:id` | Dueño | Reemplaza datos editables validados de su mascota. |
@@ -80,6 +87,8 @@ Un avistamiento requiere `location` y `note`. `name` y `contact` son opcionales.
 Los tipos de recordatorio son `Cita veterinaria`, `Vacunación indicada`, `Cuidado diario` y `Otro`; la fecha usa `YYYY-MM-DD`. El sistema organiza indicaciones del propietario y no genera prescripciones ni consejos veterinarios.
 
 ## Límites actuales
+
+Los accesos sociales se configuran opcionalmente con `GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID` y `GITHUB_CLIENT_SECRET`. Los estados de acceso vencen a los diez minutos y se consumen una sola vez. Su cookie es HttpOnly y SameSite Lax para permitir el regreso desde GitHub. La sesión de aplicación conserva SameSite Strict. El servidor no almacena ID tokens ni tokens de acceso de los proveedores. Las contraseñas de cuentas sociales son nulas y estas cuentas no pueden entrar mediante el formulario de contraseña. Un correo existente produce un error en lugar de unir cuentas; el registro local no verifica correo.
 
 - Base SQLite de una instancia; todavía no hay sincronización de nube ni despliegue configurado.
 - La cookie protege el acceso desde navegador; los límites de solicitudes se mantienen en memoria de esa instancia.

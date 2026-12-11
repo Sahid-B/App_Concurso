@@ -626,3 +626,59 @@ html[data-input="keyboard"] .button:active {
 
 .lost-notice-button { margin-top: 10px; }
 .return-home { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; }
+.social-access {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.social-button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  background: #fff;
+  color: #262b27;
+  border: 1px solid #d4dad3;
+  font-weight: 600;
+}
+.google-access {
+  min-height: 44px;
+  display: grid;
+  align-items: center;
+}
+.google-official {
+  min-width: 0;
+}
+.google-official > div {
+  display: flex;
+  justify-content: center;
+}
+.google-official[hidden] { display: none; }
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.auth-existing {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: #536253;
+}
+.auth-existing button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

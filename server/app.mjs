@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
+import { installSocialAuth } from './social-auth.mjs';
 
 const token = () => randomBytes(24).toString('base64url');
 const now = () => new Date().toISOString();
@@ -61,7 +62,7 @@ const reminderSchema = z.object({
   done: z.boolean().default(false),
 });
 
-export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'http://localhost:5173', production = false, seed = true } = {}) {
+export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'http://localhost:5173', production = false, seed = true, social = {} } = {}) {
   if (databasePath !== ':memory:') mkdirSync(dirname(resolve(databasePath)), { recursive: true });
   const db = new DatabaseSync(databasePath);
   db.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;
@@ -78,7 +79,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
   app.use(express.json({ limit: '4mb' }));
   const allowedOrigin = new URL(appUrl).origin;
   app.use((req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': production ? 'strict-origin-when-cross-origin' : 'no-referrer-when-downgrade', 'X-Frame-Options': 'DENY' });
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin) {
       const origin = req.headers.origin;
@@ -108,6 +109,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     res.cookie('huella_session', value, { httpOnly: true, sameSite: 'strict', secure: production, maxAge: 7 * 86_400_000, path: '/' });
   }
   const safeUser = user => ({ id: user.id, name: user.name, email: user.email, demo: Boolean(user.demo) });
+  installSocialAuth(app, { db, session, safeUser, limit, appUrl, production, ...social });
   function auth(req, res, next) { const user = getUser(req); if (!user) return res.status(401).json({ error: 'Inicia sesión para continuar.' }); req.user = user; next(); }
   const pet = row => ({ lostDate: '', ...JSON.parse(row.data), id: row.id, publicToken: row.public_token, createdAt: row.created_at });
   function ownedPet(id, userId) { return db.prepare('SELECT * FROM pets WHERE id=? AND owner_id=?').get(id, userId); }
