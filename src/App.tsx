@@ -260,13 +260,16 @@ function Workspace() {
     setSpecies('Todas');
     setLostWhen('Cualquiera');
   }
+  // «short» solo se muestra en la barra inferior de pantallas estrechas. El
+  // nombre completo viaja en aria-label, así que no se pierde para quien use
+  // un lector de pantalla.
   const nav = [
-    { label: 'Inicio', icon: House },
-    { label: 'Mis mascotas', icon: PawPrint },
-    { label: 'Cuidado y agenda', icon: CalendarDays },
-    { label: 'Comunidad', icon: Users },
-    { label: 'Avistamientos', icon: Bell },
-    { label: 'Red de apoyo', icon: Users },
+    { label: 'Inicio', short: 'Inicio', icon: House },
+    { label: 'Mis mascotas', short: 'Mascotas', icon: PawPrint },
+    { label: 'Cuidado y agenda', short: 'Cuidados', icon: CalendarDays },
+    { label: 'Comunidad', short: 'Comunidad', icon: Users },
+    { label: 'Avistamientos', short: 'Avisos', icon: Bell },
+    { label: 'Red de apoyo', short: 'Apoyo', icon: Users },
   ];
   return (
     <div className="app-shell">
@@ -279,7 +282,7 @@ function Workspace() {
         </a>
         <p className="nav-caption">SU MUNDO, MÁS CERCA</p>
         <nav aria-label="Navegación principal">
-          {nav.map(({ label, icon: Icon }) => (
+          {nav.map(({ label, short, icon: Icon }) => (
             <button
               key={label}
               onClick={() => {
@@ -290,9 +293,11 @@ function Workspace() {
               }}
               className={`nav-item ${page === label ? 'active' : ''}`}
               aria-current={page === label ? 'page' : undefined}
+              aria-label={label}
             >
               <Icon size={20} />
               <span className="nav-label">{label}</span>
+              <span className="nav-label-short">{short}</span>
               {label === 'Mis mascotas' && <span className="nav-count">{data.pets.length}</span>}
             </button>
           ))}

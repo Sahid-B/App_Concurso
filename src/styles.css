@@ -714,3 +714,38 @@ html[data-input="keyboard"] .button:active {
   font-size: .82rem;
   color: var(--muted);
 }
+
+/* F-3. Objetivo táctil mínimo de 44 px donde se toca con el dedo. Se limita a
+   punteros gruesos para conservar los tamaños compactos del diseño con ratón. */
+@media (pointer: coarse) {
+  .button,
+  .pet-card-body .button,
+  .text-button,
+  .support-navigation .button {
+    min-height: 44px;
+  }
+
+  .icon-button,
+  .pet-qr-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* F-4. Con seis destinos, cada columna de la barra inferior mide unos 59 px a
+   390 px de ancho y «Cuidado y agenda» se partía en varias líneas. Debajo de
+   ese ancho se muestra una etiqueta corta; el nombre completo se conserva en
+   aria-label, así que un lector de pantalla sigue anunciando el destino real. */
+.nav-label-short {
+  display: none;
+}
+
+@media (max-width: 430px) {
+  .sidebar nav .nav-label {
+    display: none;
+  }
+
+  .sidebar nav .nav-label-short {
+    display: inline;
+  }
+}

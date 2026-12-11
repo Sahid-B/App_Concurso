@@ -50,22 +50,36 @@ llegan las respuestas.
 *Corrección:* se agrupan las pulsaciones con una espera de 250 ms y se
 descartan las respuestas que llegan fuera de turno.
 
+**F-3. Objetivos táctiles por debajo de 44 px.** Los botones generales medían
+42 px, los de las tarjetas de mascota 37 px y los de icono 40 px.
+
+*Reproducir:* abrir la aplicación en un teléfono y pulsar el botón de QR de una
+tarjeta; el área sensible es menor que la yema del dedo.
+*Corrección:* dentro de `@media (pointer: coarse)` todos suben a 44 px, incluido
+el botón de QR de la tarjeta. Con ratón se conservan los tamaños compactos del
+diseño, porque el problema es del dedo y no del puntero.
+
+**F-4. «Cuidado y agenda» se partía en varias líneas a 390 px.** Con seis
+destinos, cada columna de la barra inferior mide unos 59 px y la etiqueta más
+larga no cabía en una línea.
+
+*Reproducir:* abrir la aplicación a 390 px de ancho y mirar la barra inferior.
+*Corrección:* por debajo de 430 px cada destino muestra una etiqueta corta
+—Inicio, Mascotas, Cuidados, Comunidad, Avisos, Apoyo—. El nombre completo se
+conserva en `aria-label`, de modo que un lector de pantalla sigue anunciando
+«Cuidado y agenda» y no la abreviatura.
+
 ### Abiertos
 
-**F-3. Objetivos táctiles por debajo de 44 px.** En pantallas de 480 px o
-menos, los botones de `.support-navigation` conservan la altura mínima global
-de 42 px. Son 2 px por debajo de la guía habitual. Impacto bajo; conviene
-subirlos a 44 px cuando se retoque esa hoja.
-
-**F-4. «Cuidado y agenda» puede partirse en tres líneas a 390 px.** Con seis
-destinos, cada columna de la barra inferior mide unos 59 px y la etiqueta más
-larga se reparte en varias líneas dentro de una altura mínima de 61 px. No
-está comprobado en un teléfono real; si se confirma, la salida razonable es
-una etiqueta corta para esa anchura.
-
 **F-5. Revisión visual en teléfono físico: no realizada.** Es el pendiente más
-antiguo del proyecto. Ninguna de las comprobaciones de este documento sustituye
-abrir la aplicación en un teléfono, ni la lectura del QR desde otro aparato.
+antiguo del proyecto y el único que no se puede cerrar desde el código. Las
+correcciones F-3 y F-4 se razonaron sobre la hoja de estilos y la aritmética de
+anchos, no sobre un aparato real. Ninguna comprobación de este documento
+sustituye abrir la aplicación en un teléfono ni leer el QR desde otro aparato.
+
+*Cómo cerrarlo:* ejecutar `npm run doctor` para conocer la dirección de red de
+la PC anfitriona, abrirla desde el teléfono en la misma red y recorrer
+`docs/DEMO.md` completo. Anotar aquí lo que se encuentre.
 
 ## 3. Comportamiento ante fallos
 
@@ -81,7 +95,16 @@ abrir la aplicación en un teléfono, ni la lectura del QR desde otro aparato.
 
 ## 4. Resultado de las comprobaciones
 
-`npm run check` en esta entrega: pruebas de API aprobadas, TypeScript y Vite
-compilados y ensayo HTTP completo. El número exacto de pruebas aparece en la
-salida del comando. No se declara verificada la cámara, la lectura del QR entre
+`npm run check` en esta entrega: 40 pruebas aprobadas, TypeScript y Vite
+compilados y ensayo HTTP completo.
+
+**Intermitencia de transporte, no del código.** Una ejecución terminó con
+25/40 y todos los fallos fueron `ETIMEDOUT` al conectar con el servidor de
+prueba, sin ninguna aserción de permisos fallida. Las dos ejecuciones
+siguientes, sin cambiar nada, dieron 40/40. Se midió la máquina en ese momento:
+cuatro procesos `node` vivos y 36 conexiones TCP en `TIME_WAIT`. El origen es
+el agotamiento de sockets locales al abrir y cerrar un servidor por prueba, y
+el mismo síntoma aparece fuera de las pruebas: un `git fetch` falló a la vez
+con `getaddrinfo() thread failed to start`. Antes de dar por bueno un fallo de
+`npm test`, cerrar los servidores de desarrollo sueltos y repetir. No se declara verificada la cámara, la lectura del QR entre
 aparatos ni el diseño en un teléfono físico.
