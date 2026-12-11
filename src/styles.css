@@ -618,6 +618,8 @@ html[data-input="keyboard"] .button:active {
   outline: 3px solid #4a967e;
   outline-offset: 4px;
 }
+.lost-notice-button { margin-top: 10px; }
+.return-home { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; }
 @media (hover: hover) and (pointer: fine) {
   .species-chip:hover {
     border-color: #c2d5c6;
@@ -681,4 +683,34 @@ html[data-input="keyboard"] .button:active {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+.report-date {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: .76rem;
+  color: var(--muted);
+}
+
+.at-home-button {
+  margin-top: 10px;
+}
+
+/* Panel de búsqueda de la comunidad. Reutiliza los chips de especie para la
+   fecha de pérdida: mismo patrón, misma navegación con flechas del teclado. */
+.search-panel {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.result-count {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: .82rem;
+  color: var(--muted);
 }
