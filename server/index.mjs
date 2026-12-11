@@ -4,7 +4,7 @@ if (existsSync('.env')) process.loadEnvFile('.env');
 const port = Number(process.env.PORT || 3001);
 const runtime = createApp({
   databasePath: process.env.DATABASE_PATH || './data/huella.sqlite',
-  appUrl: process.env.APP_URL || 'http://localhost:5173',
+  appUrl: process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173',
   production: process.env.NODE_ENV === 'production',
   social: {
     googleClientId: process.env.GOOGLE_CLIENT_ID || '',
