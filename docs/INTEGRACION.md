@@ -53,3 +53,13 @@ Por solicitud directa del usuario, el integrador completó este recorrido entre 
 Comprobación: diez pruebas de API, compilación y ensayo HTTP con persistencia de la fecha tras reiniciar. El recorrido de navegador se verificó con datos ficticios en memoria: activar sin publicar, autorizar comunidad, abrir ficha pública con fecha y teléfono oculto y confirmar regreso a casa. Queda pendiente comprobarlo en un teléfono físico. No se enviaron avisos externos.
 
 Se incorporó `800e69b` de Sahid-B: corrige únicamente la puntuación del README y no modifica funciones. Los cambios simultáneos del afiche y otras mejoras de interfaz se conservan como trabajo de su autor, fuera del commit de este aviso.
+
+## Red de apoyo: entrega y verificación conjunta
+
+Las entregas `9f1bdb6` y `f7c33fa` integran directorio con procedencia, encontrados sin QR, coordinación privada, chat SSE, revisión de avistamientos, bitácora, familia con permisos y vencimiento, historial y recordatorios. Sus contratos están en `ARQUITECTURA.md`, `DIRECTORIOS.md`, `MENSAJERIA.md` y `FAMILIA.md`.
+
+Revisión de navegador con datos ficticios y SQLite en memoria: filtros y estado vacío del directorio; registro de encuentro sin publicación por defecto; autorización y acceso a chat privado; envío de mensaje; cuidado con autor y fecha; error por cuenta familiar inexistente; envío por Enter y cierre con Escape devolviendo el foco visible. Se comprobó la vista de 390 × 844 y escritorio; la barra móvil conserva seis destinos en una fila. No equivale a una prueba en teléfono físico.
+
+Resultado real de comprobación: una ejecución aprobó 40/40 pruebas y compiló. El ensayo de persistencia volvió a pasar por separado después de unificar su cliente HTTP con las pruebas. La última repetición de `npm run check` terminó con 36/40: cuatro errores de transporte local (`ETIMEDOUT`/`ABORT_ERR`), sin fallos de aserciones de permisos en esa repetición. El registro se conserva localmente en `artifacts/check-final.log`, excluido de Git. No se declara estable el chequeo conjunto; queda reproducir y resolver esa intermitencia en una ejecución aislada del equipo.
+
+La configuración social enviada por el usuario se guardó solo en `.env` ignorado. No se probó un acceso real a Google/GitHub ni se integró todavía un mapa Cesium. No se activaron cobros ni se enviaron mensajes externos.
