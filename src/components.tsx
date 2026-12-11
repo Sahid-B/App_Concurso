@@ -1,8 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
-import { PawPrint, X, LoaderCircle, CheckCircle2, HeartHandshake } from 'lucide-react';
+import { PawPrint, X, LoaderCircle, CheckCircle2, HeartHandshake, Copy, Download, ExternalLink, Info } from 'lucide-react';
 import QRCode from 'qrcode';
+import { toast } from 'sonner';
 import { publicUrl } from './api';
+
+const QR_STYLE = { margin: 2, errorCorrectionLevel: 'M' as const, color: { dark: '#153f38', light: '#ffffff' } };
+const fileSlug = (name: string) => name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mascota';
+function isLocalOrigin() {
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')
+    || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+}
 
 export function Brand({ light = false }: { light?: boolean }) { return <span className={`brand ${light ? 'brand-light' : ''}`}><span className="brand-mark"><PawPrint size={25} strokeWidth={2.3} /></span><span>huella<span className="brand-dot">.</span><small>SANTO DOMINGO</small></span></span>; }
 export function Modal({ title, description, children, onClose, wide = false }: { title: string; description?: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
@@ -10,8 +19,43 @@ export function Modal({ title, description, children, onClose, wide = false }: {
 }
 export function QrImage({ token, size = 180 }: { token: string; size?: number }) {
   const [src, setSrc] = useState('');
-  useEffect(() => { let active = true; QRCode.toDataURL(publicUrl(token), { width: size * 2, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#153f38', light: '#ffffff' } }).then(value => { if (active) setSrc(value); }).catch(() => {}); return () => { active = false; }; }, [token, size]);
+  useEffect(() => { let active = true; QRCode.toDataURL(publicUrl(token), { width: size * 2, ...QR_STYLE }).then(value => { if (active) setSrc(value); }).catch(() => {}); return () => { active = false; }; }, [token, size]);
   return src ? <img src={src} width={size} height={size} alt="Código QR para abrir la ficha pública de la mascota" className="qr-image" /> : <span style={{ width: size, height: size }} className="qr-placeholder" aria-label="Preparando código QR" />;
+}
+export function QrDialog({ name, token, onClose }: { name: string; token: string; onClose: () => void }) {
+  const link = publicUrl(token);
+  const local = isLocalOrigin();
+  async function copy() {
+    try { await navigator.clipboard.writeText(link); toast.success('Enlace copiado.'); }
+    catch { toast.error('No se pudo copiar. Selecciona el enlace y cópialo a mano.'); }
+  }
+  async function download() {
+    try {
+      const image = await QRCode.toDataURL(link, { width: 1024, ...QR_STYLE });
+      const anchor = document.createElement('a');
+      anchor.href = image;
+      anchor.download = `huella-sd-${fileSlug(name)}.png`;
+      anchor.click();
+      toast.success('Descargamos su QR en PNG.');
+    } catch { toast.error('No pudimos generar la imagen del QR.'); }
+  }
+  return (
+    <Modal title={`La huella de ${name}`} description="Este QR abre su ficha pública. Las notas privadas, el microchip y los avistamientos quedan en tu cuenta." onClose={onClose}>
+      <div className="qr-dialog">
+        <QrImage token={token} />
+        <p className="small muted">Apunta la cámara del celular al código, o comparte el enlace.</p>
+        <p className="qr-link" title={link}>{link}</p>
+        <div className="qr-actions">
+          <a className="button button-primary" href={link} target="_blank" rel="noreferrer"><ExternalLink size={17} />Abrir ficha</a>
+          <button className="button button-secondary" onClick={copy}><Copy size={17} />Copiar enlace</button>
+          <button className="button button-secondary" onClick={download}><Download size={17} />Descargar QR</button>
+        </div>
+        <p className="qr-hint"><Info size={15} />{local
+          ? 'Esta dirección pertenece a tu computadora o a tu red local: otro celular solo podrá abrirla si está en la misma red. Para usarla fuera de casa hace falta publicar la aplicación en una dirección de internet.'
+          : 'Para imprimirla en su placa o collar, descarga el PNG y comprueba antes que el enlace abra su ficha desde otro dispositivo.'}</p>
+      </div>
+    </Modal>
+  );
 }
 export function SubmitButton({ busy, children, className = 'button button-primary' }: { busy: boolean; children: ReactNode; className?: string }) { return <button className={className} type="submit" disabled={busy}>{busy ? <LoaderCircle size={18} className="spin" /> : <CheckCircle2 size={18} />}{busy ? 'Guardando…' : children}</button>; }
 export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) { return <div className="empty-state"><span className="empty-icon"><HeartHandshake size={32} /></span><h3>{title}</h3><p>{children}</p>{action}</div>; }
