@@ -3,6 +3,7 @@ import { BookOpen, MapPin, Phone } from 'lucide-react';
 import { EmptyState, FormError } from '../components';
 import { lostDateLabel } from '../api';
 import { supportApi } from '../support-api';
+import SectorMap from './SectorMap';
 import type { Directory } from '../support-types';
 
 export default function DirectoryPanel() {
@@ -26,6 +27,7 @@ export default function DirectoryPanel() {
   }, [sector, kind, q, revision]);
   return <>
     <div className="support-heading"><h2>Ayuda cerca de tu sector</h2><p>Veterinarias y puntos de apoyo con procedencia visible. Confirma directamente disponibilidad y atención antes de desplazarte.</p></div>
+    <SectorMap sectors={data.sectors} selected={sector} onSelect={setSector} />
     <div className="form-stack support-filters">
       <label>Buscar por nombre o servicio<input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Veterinaria, fauna urbana…" /></label>
       <label>Sector<select value={sector} onChange={e => setSector(e.target.value)}><option value="">Todos los sectores</option>{data.sectors.map(value => <option key={value}>{value}</option>)}</select></label>
