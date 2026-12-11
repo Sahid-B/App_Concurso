@@ -1,0 +1,7 @@
+/* La barra inferior aparece a partir de 760px, no de 900px: por encima de ese
+   ancho el menú sigue siendo la columna lateral y forzarle seis columnas la
+   dejaba ilegible. El ancho de columna vive en styles.css junto al resto de la
+   barra; aquí solo se conserva el tamaño táctil mínimo. */
+@media (max-width: 760px) {
+  .sidebar .nav-item { min-width: 0; min-height: 48px; }
+}

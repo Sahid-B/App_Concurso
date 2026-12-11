@@ -23,7 +23,8 @@ export default function SupportHub({ user, reports, onChanged }: { user: User; r
   const [conversationId, setConversationId] = useState('');
   useEffect(() => {
     let active = true;
-    setLoading(true); setError('');
+    if (revision === 0) setLoading(true);
+    setError('');
     supportApi.familyPets().then(value => { if (active) setPets(value); })
       .catch(e => { if (active) setError(e.message); })
       .finally(() => { if (active) setLoading(false); });

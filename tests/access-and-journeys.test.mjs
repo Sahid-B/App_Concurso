@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createApp } from '../server/app.mjs';
+import { testFetch as fetch } from './http-client.mjs';
 
 const PASSWORD = 'Prueba-acceso-cruzado-2026';
 const futureIso = days => new Date(Date.now() + days * 86_400_000).toISOString();
@@ -452,4 +453,49 @@ test('validación de coordenadas inválidas, origen cruzado y contenido textual 
   assert.equal((await owner('/dashboard')).data.reports[0].note, literalScript);
   assert.equal((await editor(`/pets/${pet.id}/care`)).data.history[0].note, literalScript);
   assert.equal((await owner(`/conversations/${group.id}`)).data.messages[0].body, literalScript);
+});
+
+test('consultas sin resultados y recuperación de mensajes tras desconexión SSE', async t => {
+  const f = await fixture(t);
+  const owner = await f.register('reconnect-owner@example.test', 'Dueño');
+  const editor = await f.register('reconnect-editor@example.test', 'Editor');
+  const visitor = f.client();
+
+  // Consultas sin coincidencias en directorio, comunidad y encontrados sin QR.
+  const emptyDir = await visitor('/directory?sector=SectorInexistente&q=inexistente');
+  assert.equal(emptyDir.status, 200);
+  assert.deepEqual(emptyDir.data.items, []);
+  assert.ok(emptyDir.data.sectors.includes('Santa Martha'));
+
+  const emptyFound = await visitor('/found-reports?sector=SectorInexistente&species=Gato');
+  assert.equal(emptyFound.status, 200);
+  assert.deepEqual(emptyFound.data, []);
+
+  const pet = (await owner('/pets', 'POST', basePet)).data;
+  await owner(`/pets/${pet.id}/members`, 'POST', { email: editor.email, role: 'editor' });
+  const group = (await owner('/conversations', 'POST', { petId: pet.id, title: 'Reconexión SSE' })).data;
+
+  // Simular interrupción de SSE: el editor se desconecta, el dueño envía un mensaje y el editor reconecta.
+  const firstStream = await editor.stream(`/conversations/${group.id}/events`);
+  assert.equal((await firstStream.next()).event, 'ready');
+  firstStream.abort();
+
+  const missed = await owner(`/conversations/${group.id}/messages`, 'POST', {
+    body: 'Mensaje enviado durante la desconexión.',
+  });
+  assert.equal(missed.status, 201);
+
+  const reconnectedStream = await editor.stream(`/conversations/${group.id}/events`);
+  assert.equal((await reconnectedStream.next()).event, 'ready');
+  const syncedDetail = await editor(`/conversations/${group.id}`);
+  assert.equal(syncedDetail.status, 200);
+  assert.equal(syncedDetail.data.messages.some(m => m.id === missed.data.id), true);
+
+  const liveAfterReconnect = await owner(`/conversations/${group.id}/messages`, 'POST', {
+    body: 'Mensaje tras reconectar SSE.',
+  });
+  assert.equal(liveAfterReconnect.status, 201);
+  const pushed = await reconnectedStream.next();
+  assert.equal(pushed.event, 'message');
+  assert.equal(pushed.data.id, liveAfterReconnect.data.id);
 });

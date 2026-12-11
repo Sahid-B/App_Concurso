@@ -86,6 +86,16 @@ Un avistamiento requiere `location` y `note`. `name` y `contact` son opcionales.
 
 Los tipos de recordatorio son `Cita veterinaria`, `Vacunación indicada`, `Cuidado diario` y `Otro`; la fecha usa `YYYY-MM-DD`. El sistema organiza indicaciones del propietario y no genera prescripciones ni consejos veterinarios.
 
+## Módulos de red de apoyo
+
+Los módulos se instalan antes de servir la aplicación compilada y del 404. `server/family.mjs` expone `accessPet` para comprobar permisos vigentes; `server/messaging.mjs` lo vuelve a consultar en lecturas, escrituras y canales SSE. `runtime.close()` cierra sus temporizadores y canales antes de SQLite. Las operaciones antiguas de recordatorios también registran autor y acción en el historial de cuidados.
+
+- Directorio, procedencia, consulta y encontrados sin QR: [DIRECTORIOS.md](DIRECTORIOS.md).
+- Conversaciones, bloqueo, reporte y revisión de avistamientos: [MENSAJERIA.md](MENSAJERIA.md).
+- Familia, vencimientos y cuidados: [FAMILIA.md](FAMILIA.md).
+
+La interfaz está en «Red de apoyo», con clientes tipados en `src/support-api.ts` y `src/support-types.ts`. Los formularios usan los diálogos Base UI existentes, Sonner, campos nativos y errores del servidor. La sección se carga bajo demanda; un límite de errores permite recargar si una actualización retira su bundle anterior. SSE sincroniza el historial al abrir o reconectar. Un permiso expirado o revocado deja de conceder acceso aunque la pantalla siga abierta.
+
 ## Límites actuales
 
 Los accesos sociales se configuran opcionalmente con `GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID` y `GITHUB_CLIENT_SECRET`. Los estados de acceso vencen a los diez minutos y se consumen una sola vez. Su cookie es HttpOnly y SameSite Lax para permitir el regreso desde GitHub. La sesión de aplicación conserva SameSite Strict. El servidor no almacena ID tokens ni tokens de acceso de los proveedores. Las contraseñas de cuentas sociales son nulas y estas cuentas no pueden entrar mediante el formulario de contraseña. Un correo existente produce un error en lugar de unir cuentas; el registro local no verifica correo.

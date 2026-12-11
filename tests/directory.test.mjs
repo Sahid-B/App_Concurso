@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createApp } from '../server/app.mjs';
+import { testFetch as fetch } from './http-client.mjs';
 
 const foundInput = {
   species: 'Perro', description: 'Perro mestizo de pelaje claro, con collar azul.',

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.mjs';
+import { testFetch as fetch } from './http-client.mjs';
 
 const password = 'Prueba-segura-2026';
 const petData = {

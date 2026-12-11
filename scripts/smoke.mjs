@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createApp } from '../server/app.mjs';
+import { testFetch as fetch } from '../tests/http-client.mjs';
 
 // Ensayo completo con SQLite temporal. No toca data/, cuentas reales ni servicios externos.
 if (!existsSync(resolve('dist/index.html'))) throw new Error('Primero ejecuta npm run build.');

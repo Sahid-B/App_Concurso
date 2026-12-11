@@ -27,6 +27,8 @@ import PetEditor from './PetEditor';
 import PetForm from './PetForm';
 import LostNoticeForm from './LostNoticeForm';
 import type { Dashboard, Pet, PublicPet } from './types';
+import FeatureBoundary from './FeatureBoundary';
+import './navigation.css';
 const SupportHub = lazy(() => import('./SupportHub'));
 
 // Compara sin tildes: en Santo Domingo los sectores se escriben «Bombolí» o
@@ -774,7 +776,7 @@ function Workspace() {
                 verlos.
               </EmptyState>
             ))}
-          {page === 'Red de apoyo' && <Suspense fallback={<p role="status">Abriendo la red de apoyo…</p>}><SupportHub user={data.user} reports={data.reports} onChanged={() => { void refresh().catch(e => toast.error(e.message)); }} /></Suspense>}
+          {page === 'Red de apoyo' && <FeatureBoundary><Suspense fallback={<p role="status">Abriendo la red de apoyo…</p>}><SupportHub user={data.user} reports={data.reports} onChanged={() => { void refresh().catch(e => toast.error(e.message)); }} /></Suspense></FeatureBoundary>}
           <footer className="workspace-footer">
             <span>
               <PawPrint size={15} />

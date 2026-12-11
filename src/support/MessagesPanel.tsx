@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageCircle, Send, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { EmptyState, FormError, Modal, SubmitButton } from '../components';
@@ -30,6 +30,8 @@ export default function MessagesPanel({user, pets, reports, initialConversationI
 }
 
 function ConversationView({conversationId, user, onChanged}: {conversationId: string; user: User; onChanged: () => void}) {
+  const messageList = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
   const [detail, setDetail] = useState<ConversationDetail | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [connection, setConnection] = useState('Conectando…'); const [body, setBody] = useState(''); const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0); const [modal, setModal] = useState<'invite' | 'report' | null>(null); const [actionBusy, setActionBusy] = useState('');
@@ -38,7 +40,19 @@ function ConversationView({conversationId, user, onChanged}: {conversationId: st
     supportApi.conversation(conversationId).then(value => {
       if (!active) return; setDetail(value);
       stream = new EventSource(`/api/conversations/${encodeURIComponent(conversationId)}/events`);
-      stream.onopen = () => { if (active) setConnection('Conectado en tiempo real'); };
+      stream.onopen = () => {
+        if (!active) return;
+        setConnection('Conectado en tiempo real');
+        // Recupera mensajes recibidos durante una interrupción o entre GET y SSE.
+        void supportApi.conversation(conversationId).then(fresh => {
+          if (active) setDetail(current => {
+            const messages = [...fresh.messages];
+            for (const message of current?.messages ?? []) if (!messages.some(item => item.id === message.id)) messages.push(message);
+            messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            return {...fresh, messages: messages.slice(-200)};
+          });
+        }).catch(e => { if (active && (e.status === 401 || e.status === 404)) { stream?.close(); setDetail(null); setError(e.message); } });
+      };
       stream.addEventListener('message', event => {
         try { const message = JSON.parse((event as MessageEvent).data) as ChatMessage;
           if (active) setDetail(current => current && !current.messages.some(item => item.id === message.id) ? {...current, messages: [...current.messages, message]} : current);
@@ -51,6 +65,7 @@ function ConversationView({conversationId, user, onChanged}: {conversationId: st
     }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; stream?.close(); };
   }, [conversationId, revision]);
+  useEffect(() => { if (atBottom.current && messageList.current) messageList.current.scrollTop = messageList.current.scrollHeight; }, [detail?.messages.length]);
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !body.trim()) return; setBusy(true);
     try { const message = await supportApi.send(conversationId, body.trim()); setBody(''); setDetail(current => current && !current.messages.some(item => item.id === message.id) ? {...current, messages: [...current.messages, message]} : current); }
@@ -64,7 +79,8 @@ function ConversationView({conversationId, user, onChanged}: {conversationId: st
   return <section className="support-card support-chat" aria-label="Conversación privada">
     {loading ? <p role="status">Abriendo conversación…</p> : error ? <><FormError message={error} /><button className="button button-secondary" onClick={() => setRevision(v => v + 1)}>Comprobar mi acceso</button></> : detail && <>
       <div className="support-heading-actions"><div><h3>{detail.conversation.title}</h3><p role="status" className="field-help">{connection}</p></div><div className="support-actions">{detail.conversation.ownerId === user.id && <button className="button button-secondary" onClick={() => setModal('invite')}><UserPlus size={16} />Añadir persona</button>}<button className="button button-secondary" onClick={() => setModal('report')}>Reportar conversación</button></div></div>
-      <div className="support-message-list" role="log" aria-label="Mensajes" aria-live="polite" aria-relevant="additions">
+      <p className="field-help">Se muestran hasta 200 mensajes recientes. Al reconectar se recupera el historial reciente.</p>
+      <div ref={messageList} tabIndex={0} onScroll={event => { const el = event.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }} className="support-message-list" role="log" aria-label="Mensajes" aria-live="polite" aria-relevant="additions">
         {!detail.messages.length ? <p className="field-help">Aún no hay mensajes. Acuerda aquí cómo ayudar a esta mascota.</p> : detail.messages.map(message => <article key={message.id} className={`support-message ${message.senderId === user.id ? 'support-message-own' : ''}`}><strong>{message.senderName}{message.senderId === user.id ? ' · Tú' : ''}</strong><p>{message.body}</p><time dateTime={message.createdAt}>{fullDateLabel(message.createdAt)}</time></article>)}
       </div>
       <form className="form-stack support-composer" onSubmit={send} aria-busy={busy}><label>Mensaje<textarea value={body} onChange={e => setBody(e.target.value)} required maxLength={2000} rows={2} placeholder="Escribe a las personas de este grupo" disabled={busy} /></label><button type="submit" className="button button-primary" disabled={busy || !body.trim()}><Send size={17} />{busy ? 'Enviando…' : 'Enviar'}</button></form>

@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { request as httpRequest } from 'node:http';
 import { createApp } from '../server/app.mjs';
+import { testFetch as fetch } from './http-client.mjs';
 
 const password = 'Mensajeria-prueba-2026';
 const input = { name: 'Luna', species: 'Perro', sex: 'Hembra', photo: '/images/luna.jpg', privateNotes: 'SOLO-PRIVADO', microchip: 'NO-PUBLICAR' };
@@ -28,17 +28,14 @@ async function fixture(t, databasePath = ':memory:') {
   function client() {
     let cookie = '';
     const request = async (path, method = 'GET', body) => {
-      // Cada fixture usa puertos efímeros; no comparte un pool de sockets con el siguiente.
-      const response = await new Promise((resolve, reject) => {
-        const outgoing = httpRequest(base + path, { method, agent: false, signal: AbortSignal.timeout(8_000), headers: { ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) } }, incoming => {
-          const chunks = []; incoming.on('data', chunk => chunks.push(chunk)); incoming.on('error', reject);
-          incoming.on('end', () => { try { resolve({ status: incoming.statusCode, headers: incoming.headers, data: JSON.parse(Buffer.concat(chunks).toString('utf-8')) }); } catch (error) { reject(error); } });
-        });
-        outgoing.on('error', error => reject(new Error(`${method} ${path}: ${error.code || error.message}`, { cause: error }))); outgoing.end(body === undefined ? undefined : JSON.stringify(body));
+      const response = await fetch(base + path, {
+        method,
+        headers: { ...(cookie ? {cookie} : {}), ...(body === undefined ? {} : {'Content-Type': 'application/json'}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
       });
-      const nextCookie = response.headers['set-cookie']?.[0];
+      const nextCookie = response.headers.get('set-cookie');
       if (nextCookie) cookie = nextCookie.split(';')[0];
-      return { status: response.status, data: response.data };
+      return {status: response.status, data: await response.json()};
     };
     request.stream = async path => {
       const controller = new AbortController(); aborters.push(controller);

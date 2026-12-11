@@ -35,6 +35,7 @@ npm run dev
 - [Arquitectura y contrato de API](docs/ARQUITECTURA.md).
 - [Estado de integración y pendientes por responsable](docs/INTEGRACION.md).
 - [Guion reproducible de la demostración](docs/DEMO.md).
+- [Directorios y encuentros sin QR](docs/DIRECTORIOS.md), [mensajería y casos](docs/MENSAJERIA.md) y [familia y cuidados](docs/FAMILIA.md).
 - [Reglas compartidas para agentes](AGENTS.md) y [entrada para Claude Code](CLAUDE.md).
 
 ## Alcance de esta base
@@ -62,6 +63,10 @@ Los datos de demostración son ficticios. Las fotos de ejemplo son ilustrativas 
 | Planes | Registro de interés comercial. No hay cobros, renovación automática ni funciones premium habilitadas por pago. |
 | Identificación | El QR no proporciona seguimiento GPS continuo. |
 | Cuentas | Registro e inicio local; la base no incluye verificación de correo ni recuperación de contraseña. |
+| Red de apoyo | Directorio con filtros por sector, procedencia y fecha de consulta. Confirma la atención con la entidad. |
+| Encontradas sin QR | Reportes con publicación voluntaria y conversación privada con su autor; cerrar el reporte lo retira de la comunidad. |
+| Mensajes y casos | Grupos por mascota, participantes, mensajes persistentes y actualización por SSE. Bloqueo y reporte pendiente; no hay moderación automática ni atención inmediata. La pantalla muestra los últimos 200 mensajes. |
+| Familia y cuidados | Solo lectura, colaborador o cuidador temporal; el servidor comprueba revocación y vencimiento. Historial con autor y recordatorios compartidos. Solo el propietario modifica la ficha. |
 
 ## Comandos
 

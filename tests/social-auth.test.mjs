@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createApp } from '../server/app.mjs';
+import { testFetch as fetch } from './http-client.mjs';
 
 const origin = 'http://localhost:4317';
 const identity = {

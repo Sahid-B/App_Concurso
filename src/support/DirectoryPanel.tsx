@@ -9,11 +9,20 @@ export default function DirectoryPanel() {
   const [data, setData] = useState<Directory>({items: [], sectors: []});
   const [sector, setSector] = useState(''); const [kind, setKind] = useState(''); const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [revision, setRevision] = useState(0);
+  // Escribir disparaba una consulta por tecla. Además de cargar la red sin
+  // necesidad, una respuesta lenta anterior podía llegar después de otra más
+  // reciente y mostrar resultados que ya no corresponden a lo escrito. La
+  // espera agrupa las pulsaciones y «active» descarta las respuestas vencidas.
   useEffect(() => {
-    let active = true; setLoading(true); setError('');
-    supportApi.directory({sector, kind, q}).then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    let active = true;
+    const consultar = () => {
+      setLoading(true); setError('');
+      supportApi.directory({sector, kind, q}).then(result => { if (active) setData(result); })
+        .catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
+    };
+    if (!q) { consultar(); return () => { active = false; }; }
+    const espera = setTimeout(consultar, 250);
+    return () => { active = false; clearTimeout(espera); };
   }, [sector, kind, q, revision]);
   return <>
     <div className="support-heading"><h2>Ayuda cerca de tu sector</h2><p>Veterinarias y puntos de apoyo con procedencia visible. Confirma directamente disponibilidad y atención antes de desplazarte.</p></div>

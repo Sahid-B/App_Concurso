@@ -21,7 +21,31 @@
 | 7 | Renovar el enlace del QR. | El enlace anterior deja de abrir la ficha; el nuevo funciona. |
 | 8 | Crear un recordatorio y completarlo. | La tarea queda guardada como realizada tras recargar. |
 
-Las funciones que siga desarrollando Claude se comprueban cuando entregue los formularios correspondientes. No se presenta un endpoint probado como si su pantalla ya estuviera terminada.
+Los papeles, correos ficticios y datos de ejemplo de cada paso están en `docs/CONTEXTO_LOCAL.md`. Úsalos tal cual: no improvises nombres ni teléfonos reales durante la demostración.
+
+## Recorrido de la red de apoyo
+
+Requiere las cuatro cuentas ficticias de `docs/CONTEXTO_LOCAL.md`. Se muestra
+después del recorrido principal, no en lugar de él.
+
+| Paso | Acción | Resultado que se debe comprobar |
+| --- | --- | --- |
+| 9 | Abrir «Comunidad» y filtrar por especie y por fecha de pérdida. | Los contadores cambian con cada filtro. El aviso más reciente aparece primero y los avisos sin fecha quedan al final. |
+| 10 | En una tarjeta de la comunidad, pulsar «Ver QR y descargar afiche». | Se descarga un PNG A4. Comprobar en voz alta que no contiene microchip ni notas privadas, y que el teléfono solo aparece si su familia lo autorizó. |
+| 11 | Entrar a «Red de apoyo» → «Directorio» y filtrar por sector. | Cada ficha muestra su fuente con enlace y la fecha de consulta. Decir explícitamente que son referencias públicas y que ningún negocio ha sido contactado ni es aliado. |
+| 12 | Buscar un sector sin coincidencias. | Aparece el estado vacío con «Limpiar filtros» y la aclaración de que el directorio no incluye todos los establecimientos. |
+| 13 | Con la cuenta de quien encuentra, registrar un reporte de mascota encontrada sin QR. | Exige haber iniciado sesión. No se publica salvo que se autorice de forma explícita. |
+| 14 | Con la dueña, invitar a `carlos.familiar@example.test` como **editor** y a `lucia.cuidadora@example.test` como **cuidadora** con vencimiento. | El lector no puede editar la ficha. Ninguno de los dos ve notas privadas, microchip ni las coordenadas de los avistamientos. |
+| 15 | Crear un grupo de búsqueda e intercambiar un mensaje entre dos ventanas. | El mensaje aparece en la otra ventana sin recargar. El indicador muestra el estado de la conexión. |
+| 16 | Revocar el acceso de la cuidadora mientras tiene el chat abierto. | Pierde el grupo de inmediato, sin necesidad de recargar. |
+| 17 | Registrar una nota en la bitácora y cambiar el estado de revisión de un avistamiento. | Queda el historial con su autor y su fecha. |
+| 18 | Cerrar el caso con «Ya está en casa». | Se retira el aviso de la comunidad, se conserva el QR y la bitácora mantiene el registro. |
+
+## Si algo falla durante estos pasos
+
+Los fallos conocidos y su forma de reproducirlos están en `docs/VERIFICACION.md`.
+Si aparece uno durante la demostración, nómbralo como fallo conocido en vez de
+atribuirlo a la red.
 
 ## Presentación breve entre dos integrantes
 
@@ -33,7 +57,7 @@ Las funciones que siga desarrollando Claude se comprueban cuando entregue los fo
 
 ## Afirmaciones que deben coincidir con el producto
 
-El QR identifica una ficha; no es un localizador GPS. El aviso llega a la bandeja interna; no se promete SMS o WhatsApp automático. La app organiza cuidados indicados por el propietario; no diagnostica ni prescribe. Los planes todavía no cobran. El sistema necesita una URL accesible y almacenamiento persistente para funcionar fuera de la demo local.
+El QR identifica una ficha; no es un localizador GPS. El directorio recoge referencias públicas con su fuente: ningún establecimiento ha sido contactado ni ha aceptado participar. El chat y la bitácora funcionan dentro de la aplicación; no hay moderación automática ni atención inmediata de los reportes. Las coordenadas de un avistamiento solo las ve la familia dueña, ni siquiera un familiar con permiso de edición. El aviso llega a la bandeja interna; no se promete SMS o WhatsApp automático. La app organiza cuidados indicados por el propietario; no diagnostica ni prescribe. Los planes todavía no cobran. El sistema necesita una URL accesible y almacenamiento persistente para funcionar fuera de la demo local.
 
 ## Si falla la conexión durante la presentación
 
