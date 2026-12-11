@@ -20,7 +20,7 @@ Se ejecutó `npm run check`: ocho pruebas de API aprobadas, TypeScript y Vite co
 
 ## Siguiente entrega de Said y Codex
 
-1. Endurecer `contactPhone`: el validador de la base acepta siete signos de puntuación sin dígitos. Validar longitud de dígitos después de limpiar formato y añadir un caso que reproduzca el fallo. Acordar si se admiten números internacionales y documentar el formato para Claude.
+1. Resuelto en la integración del aviso: `contactPhone` exige entre 7 y 15 dígitos después de limpiar formato. Se admiten números internacionales con `+` y formato con espacios, paréntesis o guiones; una prueba rechaza un teléfono compuesto solo por signos.
 2. Preparar manejo de errores de inicio y configuración de producción: SQLite, puerto ocupado, URL y cookies detrás del alojamiento elegido.
 3. Mantener el contrato estable. Entregar cambios en `server/` y `tests/` con comprobaciones reproducibles.
 
@@ -40,3 +40,16 @@ Para movimiento ocasional: aplicar la habilidad `animate`, la curva y tiempos ex
 ## Qué sigue en integración
 
 Recibir las entregas, comprobar el recorrido de `docs/DEMO.md` en dos sesiones reales y verificar el QR desde otro dispositivo. Integrar solo archivos acordados. No afirmar que el prototipo está listo para usuarios reales hasta completar recuperación de cuenta, alojamiento, consentimiento y operación definidos por el equipo.
+
+## Contacto autorizado y aviso de pérdida
+
+Por solicitud directa del usuario, el integrador completó este recorrido entre interfaz, contrato y servidor sobre las entregas ya incorporadas. Se añadió `lostDate`, con valor vacío para registros antiguos, y `PATCH /pets/:id/lost-notice`. La operación modifica solo el aviso y conserva los permisos y los demás datos de la mascota.
+
+| Función | Estado y comportamiento |
+| --- | --- |
+| 4. Contacto autorizado en ficha pública | Cubierto. El servidor excluye el teléfono sin permiso y la ficha ofrece llamada y WhatsApp solo cuando recibe ese teléfono. La prueba cubre autorización y revocación. |
+| 5. Activar aviso de pérdida | Cubierto. Cada tarjeta abre el formulario de fecha, sector, referencia y consentimiento de comunidad. También se incluyen esos datos al registrar una mascota perdida. Se puede corregir el aviso y confirmar el regreso a casa, retirando publicación, fecha y referencia sin cambiar el QR. |
+
+Comprobación: diez pruebas de API, compilación y ensayo HTTP con persistencia de la fecha tras reiniciar. El recorrido de navegador se verificó con datos ficticios en memoria: activar sin publicar, autorizar comunidad, abrir ficha pública con fecha y teléfono oculto y confirmar regreso a casa. Queda pendiente comprobarlo en un teléfono físico. No se enviaron avisos externos.
+
+Se incorporó `800e69b` de Sahid-B: corrige únicamente la puntuación del README y no modifica funciones. Los cambios simultáneos del afiche y otras mejoras de interfaz se conservan como trabajo de su autor, fuera del commit de este aviso.

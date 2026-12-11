@@ -52,15 +52,21 @@ try {
   const login = { email: 'integracion@example.test', password: 'Huella-prueba-temporal-2026' };
   assert.equal((await owner('/register', 'POST', { ...login, name: 'Familia de integración' })).status, 201);
   assert.equal((await otherOwner('/register', 'POST', { name: 'Otra familia', email: 'otra@example.test', password: login.password })).status, 201);
-  const input = { name: 'Luna integración', species: 'Perro', sex: 'Hembra', photo: '/images/luna.jpg', neighborhood: 'Barrio de ejemplo', status: 'lost', publishCommunity: true, privateNotes: 'PRIVADO-SMOKE', microchip: 'NO-PUBLICAR' };
+  const input = { name: 'Luna integración', species: 'Perro', sex: 'Hembra', photo: '/images/luna.jpg', neighborhood: 'Barrio de ejemplo', status: 'home', privateNotes: 'PRIVADO-SMOKE', microchip: 'NO-PUBLICAR' };
   const created = await owner('/pets', 'POST', input);
   assert.equal(created.status, 201);
   const pet = created.data;
+  const notice = { status: 'lost', lostDate: '2020-01-10', neighborhood: input.neighborhood, lastSeen: 'Parque de ejemplo', publishCommunity: true };
+  assert.equal((await owner(`/pets/${pet.id}/lost-notice`, 'PATCH', notice)).status, 200);
+  // El aviso, su fecha y la publicación sobreviven a un reinicio de SQLite.
+  await stop(); await start();
+  assert.equal((await owner('/dashboard')).data.pets[0].lostDate, notice.lostDate);
   const page = await fetch(`${origin}/p/${pet.publicToken}`);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /id="root"/);
   const profile = await finder(`/public/pets/${pet.publicToken}`);
   assert.equal(profile.status, 200);
+  assert.equal(profile.data.lostDate, notice.lostDate);
   assert.ok(!JSON.stringify(profile.data).includes('PRIVADO-SMOKE'));
   assert.ok(!JSON.stringify(profile.data).includes('NO-PUBLICAR'));
   assert.equal((await finder('/community')).data.length, 1);
@@ -75,7 +81,9 @@ try {
   const reminder = await owner('/reminders', 'POST', { petId: pet.id, title: 'Cuidado de ejemplo', kind: 'Otro', date: '2027-01-10' });
   assert.equal(reminder.status, 201);
   assert.equal((await owner(`/reminders/${reminder.data.id}`, 'PATCH', { done: true })).status, 200);
-  assert.equal((await owner(`/pets/${pet.id}`, 'PUT', { ...input, status: 'home' })).status, 200);
+  const returnedHome = await owner(`/pets/${pet.id}/lost-notice`, 'PATCH', { status: 'home' });
+  assert.equal(returnedHome.status, 200);
+  assert.equal(returnedHome.data.lostDate, '');
   assert.equal((await finder('/community')).data.length, 0);
   const renewed = await owner(`/pets/${pet.id}/rotate-token`, 'POST');
   assert.equal(renewed.status, 200);

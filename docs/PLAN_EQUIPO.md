@@ -81,6 +81,7 @@ Al minuto 60 debe poder crearse una mascota. Al 110 debe existir un avistamiento
 - La respuesta pública excluye notas privadas, microchip, correo y coordenadas.
 - Una cuenta no puede editar mascotas, reportes o recordatorios de otra.
 - Publicar en comunidad exige consentimiento y estado extraviado.
+- Cada tarjeta permite activar y gestionar un aviso con fecha real de pérdida, sector y última referencia. Confirmar el regreso a casa retira la publicación y conserva el QR.
 - Un avistamiento válido aparece en la bandeja de su propietario.
 - Los recordatorios pueden crearse y completarse sin anunciar un envío externo.
 - El interés en planes no simula un pago ni habilita una suscripción real.

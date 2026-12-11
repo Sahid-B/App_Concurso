@@ -3,6 +3,7 @@ import { Check, Eye, ImagePlus, Lock, PawPrint, Users } from 'lucide-react';
 import { huellaApi } from './api';
 import { FormError, Modal, SubmitButton } from './components';
 import type { Pet, PetInput } from './types';
+import { LostNoticeFields } from './LostNoticeForm';
 
 const SAMPLE_PHOTOS = [
   { src: '/images/luna.jpg', label: 'Perra dorada' },
@@ -62,6 +63,7 @@ export default function PetForm({ onClose, onCreated }: { onClose: () => void; o
       status,
       neighborhood: text('neighborhood'),
       lastSeen: status === 'lost' ? text('lastSeen') : '',
+      lostDate: status === 'lost' ? text('lostDate') : '',
       publicNotes: text('publicNotes'),
       privateNotes: text('privateNotes'),
       microchip: text('microchip'),
@@ -114,8 +116,8 @@ export default function PetForm({ onClose, onCreated }: { onClose: () => void; o
               <input name="color" maxLength={60} placeholder="Dorado" />
             </label>
           </div>
-          <label>Sector o barrio <span className="opt">opcional</span>
-            <input name="neighborhood" maxLength={80} placeholder="Los Rosales" />
+          <label>Sector o barrio <span className={status === 'lost' ? 'req' : 'opt'}>{status === 'lost' ? 'obligatorio' : 'opcional'}</span>
+            <input name="neighborhood" required={status === 'lost'} maxLength={80} placeholder="Los Rosales" />
             <small className="field-help">Ayuda a quien la encuentre a ubicarse. No publicamos tu dirección exacta.</small>
           </label>
           <div className="field" role="group" aria-labelledby="photo-label">
@@ -204,16 +206,7 @@ export default function PetForm({ onClose, onCreated }: { onClose: () => void; o
           </div>
           {status === 'lost' && (
             <div className="lost-extra">
-              <label>Última referencia <span className="opt">opcional</span>
-                <input name="lastSeen" maxLength={200} placeholder="Cerca del parque del sector, el martes por la tarde" />
-              </label>
-              <label className="check-row">
-                <input type="checkbox" name="publishCommunity" />
-                <span>
-                  Publicarla en la comunidad de Huella SD
-                  <small className="field-help">Se retira automáticamente cuando vuelva a casa.</small>
-                </span>
-              </label>
+              <LostNoticeFields includeSector={false} />
             </div>
           )}
         </fieldset>

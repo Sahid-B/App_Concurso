@@ -53,6 +53,7 @@ Todas las rutas parten de `/api`. Los errores de la API utilizan `{ "error": "me
 | `GET /dashboard` | Propietario | `{user,pets,reminders,reports,interest}` de la cuenta. |
 | `POST /pets` | Propietario | Crea ficha validada. Máximo actual de veinte mascotas por cuenta. |
 | `PUT /pets/:id` | Dueño | Reemplaza datos editables validados de su mascota. |
+| `PATCH /pets/:id/lost-notice` | Dueño | Activa o actualiza `{status:"lost",lostDate,neighborhood,lastSeen,publishCommunity}`; `{status:"home"}` cierra el aviso. Conserva el resto de la ficha y sus permisos de contacto. |
 | `POST /pets/:id/rotate-token` | Dueño | Renueva token; el enlace anterior deja de abrir la ficha. |
 | `DELETE /pets/:id` | Dueño | Elimina mascota y recursos dependientes. |
 | `GET /public/pets/:token` | Público | Proyección `PublicPet`; no devuelve la ficha privada. |
@@ -66,7 +67,11 @@ Todas las rutas parten de `/api`. Los errores de la API utilizan `{ "error": "me
 
 ## Datos de mascota
 
-Los campos editables son `name`, `species`, `breed`, `age`, `sex`, `color`, `photo`, `status`, `neighborhood`, `lastSeen`, `publicNotes`, `privateNotes`, `microchip`, `contactPhone`, `contactName`, `showPhone` y `publishCommunity`.
+Los campos editables son `name`, `species`, `breed`, `age`, `sex`, `color`, `photo`, `status`, `neighborhood`, `lastSeen`, `lostDate`, `publicNotes`, `privateNotes`, `microchip`, `contactPhone`, `contactName`, `showPhone` y `publishCommunity`.
+
+`lostDate` es el día de la pérdida en formato `YYYY-MM-DD`, independiente de `createdAt`. Se valida que exista en el calendario y no sea posterior al día actual de Ecuador. La operación de aviso exige esa fecha, sector, última referencia y un booleano explícito de publicación. Las fichas antiguas sin fecha devuelven `lostDate: ""`; no se inventa la fecha a partir de su creación. POST y PUT conservan la compatibilidad con esas fichas y validan la fecha cuando se proporciona. Al guardar estado `home`, se borran fecha y referencia de pérdida y se desactiva la publicación. La proyección pública entrega fecha y referencia solo cuando el estado es `lost`.
+
+El teléfono admite formato con `+`, espacios, paréntesis y guiones, con 7 a 15 dígitos. Publicar un aviso no cambia `showPhone`: autorizar la comunidad y autorizar llamadas/WhatsApp son decisiones separadas.
 
 `species` admite `Perro` o `Gato`; `sex`, `Hembra` o `Macho`; `status`, `home` o `lost`. La foto admite imágenes de ejemplo permitidas o una imagen JPG, PNG o WebP codificada como data URL y validada, de hasta 2 MB. La API limita la solicitud JSON a 4 MB.
 

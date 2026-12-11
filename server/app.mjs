@@ -14,8 +14,21 @@ function passwordMatches(value, stored) {
   const actual = scryptSync(value, salt, 64);
   return timingSafeEqual(actual, Buffer.from(expected, 'hex'));
 }
-const phone = z.string().trim().max(22).refine(v => !v || /^\+?[0-9 ()-]{7,22}$/.test(v), 'Escribe un teléfono válido.');
+const phone = z.string().trim().max(22).refine(v => !v || (/^\+?[0-9 ()-]+$/.test(v) && /^[0-9]{7,15}$/.test(v.replace(/\D/g, ''))), 'Escribe un teléfono válido de 7 a 15 dígitos.');
 const optionalText = length => z.string().trim().max(length).default('');
+const todayInEcuador = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const lostDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Elige una fecha de pérdida válida.')
+  .refine(value => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value, 'La fecha de pérdida no existe.')
+  .refine(value => value <= todayInEcuador(), 'La fecha de pérdida no puede estar en el futuro.');
+const lostNoticeSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('home') }),
+  z.object({
+    status: z.literal('lost'), lostDate: lostDateSchema,
+    neighborhood: z.string().trim().min(1, 'Indica el sector de pérdida.').max(80),
+    lastSeen: z.string().trim().min(3, 'Indica la última referencia.').max(200),
+    publishCommunity: z.boolean(),
+  }),
+]);
 const photoSchema = z.string().max(3_000_000).refine(value => {
   if (['/images/luna.jpg', '/images/milo.jpg', '/images/rocky.jpg', '/images/nala.jpg'].includes(value)) return true;
   const match = value.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
@@ -32,11 +45,14 @@ const petSchema = z.object({
   sex: z.enum(['Hembra', 'Macho']), color: optionalText(60),
   photo: photoSchema, status: z.enum(['home', 'lost']).default('home'),
   neighborhood: optionalText(80), lastSeen: optionalText(200),
+  lostDate: z.union([z.literal(''), lostDateSchema]).default(''),
   publicNotes: optionalText(400), privateNotes: optionalText(1000),
   microchip: optionalText(80), contactPhone: phone.default(''),
   contactName: optionalText(60), showPhone: z.boolean().default(false),
   publishCommunity: z.boolean().default(false),
-});
+}).transform(data => data.status === 'home'
+  ? { ...data, publishCommunity: false, lostDate: '', lastSeen: '' }
+  : data);
 const signupSchema = z.object({ name: z.string().trim().min(2).max(80), email: z.string().trim().email().max(254).transform(v => v.toLowerCase()), password: z.string().min(10, 'Usa al menos 10 caracteres.').max(128) });
 const reminderSchema = z.object({
   petId: z.string().uuid(), title: z.string().trim().min(2).max(100),
@@ -93,7 +109,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
   }
   const safeUser = user => ({ id: user.id, name: user.name, email: user.email, demo: Boolean(user.demo) });
   function auth(req, res, next) { const user = getUser(req); if (!user) return res.status(401).json({ error: 'Inicia sesión para continuar.' }); req.user = user; next(); }
-  const pet = row => ({ ...JSON.parse(row.data), id: row.id, publicToken: row.public_token, createdAt: row.created_at });
+  const pet = row => ({ lostDate: '', ...JSON.parse(row.data), id: row.id, publicToken: row.public_token, createdAt: row.created_at });
   function ownedPet(id, userId) { return db.prepare('SELECT * FROM pets WHERE id=? AND owner_id=?').get(id, userId); }
   function insertPet(ownerId, data) {
     const id = randomUUID();
@@ -104,7 +120,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     const data = pet(row);
     return { name: data.name, species: data.species, breed: data.breed, sex: data.sex, color: data.color, photo: data.photo,
       status: data.status, publicNotes: data.publicNotes, neighborhood: data.neighborhood,
-      lastSeen: data.status === 'lost' ? data.lastSeen : '', publicToken: data.publicToken,
+      lastSeen: data.status === 'lost' ? data.lastSeen : '', lostDate: data.status === 'lost' ? data.lostDate : '', publicToken: data.publicToken,
       contactPhone: data.showPhone ? data.contactPhone : '', contactName: data.contactName,
       demo: Boolean(db.prepare('SELECT demo FROM users WHERE id=?').get(row.owner_id)?.demo) };
   }
@@ -169,6 +185,15 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     if (!ownedPet(req.params.id, req.user.id)) return res.status(404).json({ error: 'Mascota no encontrada.' });
     db.prepare('UPDATE pets SET public_token=? WHERE id=? AND owner_id=?').run(token(), req.params.id, req.user.id);
     res.json(pet(ownedPet(req.params.id, req.user.id)));
+  });
+  app.patch('/api/pets/:id/lost-notice', auth, (req, res) => {
+    const row = ownedPet(req.params.id, req.user.id);
+    if (!row) return res.status(404).json({ error: 'Mascota no encontrada.' });
+    const notice = lostNoticeSchema.parse(req.body);
+    // Modifica solo el aviso: conserva foto, contacto, permisos y notas de la ficha.
+    const data = petSchema.parse({ ...JSON.parse(row.data), ...notice });
+    db.prepare('UPDATE pets SET data=? WHERE id=? AND owner_id=?').run(JSON.stringify(data), row.id, req.user.id);
+    res.json(pet(ownedPet(row.id, req.user.id)));
   });
   app.delete('/api/pets/:id', auth, (req, res) => {
     if (!ownedPet(req.params.id, req.user.id)) return res.status(404).json({ error: 'Mascota no encontrada.' });

@@ -84,6 +84,8 @@ test('la ficha pública oculta notas privadas, microchip y contacto sin autoriza
   assert.equal(JSON.stringify(profile.data).includes(petData.privateNotes), false);
   await owner(`/pets/${created.id}`, 'PUT', { ...petData, showPhone: true });
   assert.equal((await publicRequest(`/public/pets/${created.publicToken}`)).data.contactPhone, petData.contactPhone);
+  await owner(`/pets/${created.id}`, 'PUT', { ...petData, showPhone: false });
+  assert.equal((await publicRequest(`/public/pets/${created.publicToken}`)).data.contactPhone, '');
 });
 
 test('renovar el QR invalida el enlace anterior y eliminar la mascota revoca el nuevo', async t => {
@@ -145,9 +147,65 @@ test('los recordatorios persisten, se completan y están aislados entre cuentas'
 
 test('el servidor rechaza datos inválidos y mutaciones desde otro origen', async t => {
   const { register } = await fixture(t); const owner = await register('validation@example.com');
-  for (const invalid of [{ ...petData, name: '' }, { ...petData, contactPhone: 'not-a-phone' }, { ...petData, photo: 'data:image/svg+xml;base64,PHN2Zz4=' }, { ...petData, photo: 'https://tracker.example.com/photo.jpg' }, { ...petData, showPhone: 'true' }]) {
+  for (const invalid of [{ ...petData, name: '' }, { ...petData, contactPhone: 'not-a-phone' }, { ...petData, contactPhone: '-------' }, { ...petData, photo: 'data:image/svg+xml;base64,PHN2Zz4=' }, { ...petData, photo: 'https://tracker.example.com/photo.jpg' }, { ...petData, showPhone: 'true' }]) {
     assert.equal((await owner('/pets', 'POST', invalid)).status, 400);
   }
   assert.equal((await owner('/pets', 'POST', petData, { Origin: 'https://otro-sitio.example.com' })).status, 403);
   assert.equal((await owner('/dashboard')).data.pets.length, 0);
+});
+
+test('activar, actualizar y cerrar un aviso respeta propiedad, consentimiento y datos de la ficha', async t => {
+  const { register, client } = await fixture(t);
+  const owner = await register('lost-owner@example.com');
+  const stranger = await register('lost-other@example.com'); const publicRequest = client();
+  const { data: created } = await owner('/pets', 'POST', petData);
+  const path = `/pets/${created.id}/lost-notice`;
+  const notice = { status: 'lost', lostDate: '2020-01-10', neighborhood: 'Los Rosales', lastSeen: 'Frente al parque del barrio', publishCommunity: false };
+  assert.equal((await publicRequest(path, 'PATCH', notice)).status, 401);
+  assert.equal((await stranger(path, 'PATCH', notice)).status, 404);
+  const activated = await owner(path, 'PATCH', { ...notice, showPhone: true, name: 'Nombre inyectado', privateNotes: 'Otra nota' });
+  assert.equal(activated.status, 200);
+  for (const key of ['name', 'photo', 'privateNotes', 'microchip', 'contactPhone', 'showPhone', 'publicToken']) assert.equal(activated.data[key], created[key], `${key} se conserva`);
+  assert.equal(activated.data.lostDate, notice.lostDate);
+  const profile = (await publicRequest(`/public/pets/${created.publicToken}`)).data;
+  assert.equal(profile.status, 'lost'); assert.equal(profile.lostDate, notice.lostDate);
+  assert.equal(profile.contactPhone, ''); assert.equal('privateNotes' in profile, false);
+  assert.equal((await publicRequest('/community')).data.length, 0);
+
+  assert.equal((await owner(path, 'PATCH', { ...notice, publishCommunity: true })).status, 200);
+  const community = (await publicRequest('/community')).data;
+  assert.equal(community.length, 1); assert.equal(community[0].lostDate, notice.lostDate);
+  assert.equal(community[0].contactPhone, '');
+  await owner(path, 'PATCH', { ...notice, lostDate: '2020-01-09', publishCommunity: false });
+  assert.equal((await publicRequest('/community')).data.length, 0);
+  assert.equal((await owner('/dashboard')).data.pets[0].lostDate, '2020-01-09');
+
+  const returned = await owner(path, 'PATCH', { status: 'home', publishCommunity: true });
+  assert.equal(returned.status, 200);
+  assert.equal(returned.data.status, 'home'); assert.equal(returned.data.publishCommunity, false);
+  assert.equal(returned.data.lostDate, ''); assert.equal(returned.data.lastSeen, '');
+  assert.equal(returned.data.publicToken, created.publicToken);
+  const homeProfile = (await publicRequest(`/public/pets/${created.publicToken}`)).data;
+  assert.equal(homeProfile.lostDate, ''); assert.equal(homeProfile.lastSeen, '');
+  assert.equal((await publicRequest('/community')).data.length, 0);
+});
+
+test('el aviso exige fecha real no futura, sector, referencia y consentimiento explícito sin alterar el estado ante errores', async t => {
+  const { register } = await fixture(t); const owner = await register('lost-validation@example.com');
+  const { data: created } = await owner('/pets', 'POST', petData);
+  const notice = { status: 'lost', lostDate: '2020-01-10', neighborhood: 'Bombolí', lastSeen: 'Junto al parque', publishCommunity: true };
+  for (const invalid of [
+    { ...notice, lostDate: '' }, { ...notice, lostDate: '2026-02-30' },
+    { ...notice, lostDate: '9999-12-31' }, { ...notice, lostDate: 'ayer' },
+    { ...notice, neighborhood: '  ' }, { ...notice, lastSeen: '' },
+    { ...notice, publishCommunity: 'true' }, { ...notice, publishCommunity: undefined },
+    { ...notice, status: 'unknown' },
+  ]) assert.equal((await owner(`/pets/${created.id}/lost-notice`, 'PATCH', invalid)).status, 400);
+  for (const lostDate of ['2026-02-30', '9999-12-31', 'ayer']) {
+    assert.equal((await owner('/pets', 'POST', { ...petData, status: 'lost', lostDate })).status, 400);
+    assert.equal((await owner(`/pets/${created.id}`, 'PUT', { ...petData, status: 'lost', lostDate })).status, 400);
+  }
+  const unchanged = (await owner('/dashboard')).data.pets;
+  assert.equal(unchanged.length, 1); assert.equal(unchanged[0].status, 'home');
+  assert.equal(unchanged[0].lostDate, '');
 });

@@ -1,5 +1,5 @@
 import type {
-  Dashboard, LoginInput, Pet, PetInput, PlanInterestResponse, PlanName,
+  Dashboard, LoginInput, LostNoticeInput, Pet, PetInput, PlanInterestResponse, PlanName,
   PublicPet, RegistrationInput, Reminder, ReminderInput, SightingInput,
   SuccessResponse, User,
 } from './types';
@@ -49,6 +49,7 @@ export const huellaApi = {
   dashboard: () => api<Dashboard>('/dashboard'),
   createPet: (input: PetInput) => api<Pet>('/pets', 'POST', input),
   updatePet: (petId: string, input: PetInput) => api<Pet>(`/pets/${id(petId)}`, 'PUT', input),
+  updateLostNotice: (petId: string, input: LostNoticeInput) => api<Pet>(`/pets/${id(petId)}/lost-notice`, 'PATCH', input),
   deletePet: (petId: string) => api<SuccessResponse>(`/pets/${id(petId)}`, 'DELETE'),
   rotatePetToken: (petId: string) => api<Pet>(`/pets/${id(petId)}/rotate-token`, 'POST'),
   publicPet: (token: string) => api<PublicPet>(`/public/pets/${id(token)}`),
@@ -62,5 +63,7 @@ export const huellaApi = {
 };
 
 export const publicUrl = (token: string) => `${window.location.origin}/p/${id(token)}`;
+export const todayInEcuador = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const lostDateLabel = (date: string) => new Intl.DateTimeFormat('es-EC', { dateStyle: 'long', timeZone: 'America/Guayaquil' }).format(new Date(`${date}T12:00:00-05:00`));
 export const dateLabel = (date: string) => new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', timeZone: 'America/Guayaquil' }).format(new Date(`${date}T12:00:00-05:00`));
 export const fullDateLabel = (date: string) => new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date(date));

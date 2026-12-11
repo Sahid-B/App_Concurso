@@ -20,6 +20,7 @@ function initialValues(pet?: Pet): PetInput {
     status: 'home',
     neighborhood: '',
     lastSeen: '',
+    lostDate: '',
     publicNotes: '',
     privateNotes: '',
     microchip: '',

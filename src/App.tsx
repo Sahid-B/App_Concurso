@@ -17,12 +17,13 @@ import {
   UserRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, ApiError, dateLabel, publicUrl } from './api';
+import { api, ApiError, dateLabel, lostDateLabel, publicUrl } from './api';
 import { Brand, EmptyState, Modal, QrDialog } from './components';
 import PublicProfile from './PublicProfile';
 import Welcome, { AuthForm } from './Auth';
 import PetEditor from './PetEditor';
 import PetForm from './PetForm';
+import LostNoticeForm from './LostNoticeForm';
 import type { Dashboard, Pet, PublicPet } from './types';
 
 // Compara sin tildes: en Santo Domingo los sectores se escriben «Bombolí» o
@@ -51,6 +52,7 @@ function Workspace() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [editor, setEditor] = useState<{ pet?: Pet } | null>(null);
+  const [lostNotice, setLostNotice] = useState<Pet | null>(null);
   const [page, setPage] = useState('Inicio');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Pet>();
@@ -86,6 +88,7 @@ function Workspace() {
     setSearch('');
     setSelected(undefined);
     setEditor(null);
+    setLostNotice(null);
     setCommunity([]);
     setCommunityError('');
   }
@@ -98,6 +101,7 @@ function Workspace() {
       setData(undefined);
       setSelected(undefined);
       setEditor(null);
+      setLostNotice(null);
       setAccountOpen(false);
       setPage('Inicio');
       setSearch('');
@@ -423,6 +427,10 @@ function Workspace() {
                         <MapPin size={14} />
                         {pet.neighborhood || 'Santo Domingo'}
                       </span>
+                      {pet.status === 'lost' && <p>
+                        {pet.lostDate ? <>Se perdió el <time dateTime={pet.lostDate}>{lostDateLabel(pet.lostDate)}</time>. </> : 'Fecha de pérdida sin registrar. '}
+                        {pet.publishCommunity ? 'Aviso publicado en comunidad.' : 'Aviso sin publicar en comunidad.'}
+                      </p>}
                       <div className="pet-card-actions">
                         <button
                           className="button button-secondary"
@@ -439,6 +447,9 @@ function Workspace() {
                           <Pencil size={18} />
                         </button>
                       </div>
+                      <button className="button button-outline button-block lost-notice-button" onClick={() => setLostNotice(pet)}>
+                        <MapPin size={16} />{pet.status === 'lost' ? 'Gestionar aviso de pérdida' : 'Activar aviso de pérdida'}
+                      </button>
                     </div>
                   </article>
                 ))}
@@ -589,6 +600,7 @@ function Workspace() {
                           <MapPin size={15} />
                           {p.neighborhood}
                         </p>
+                        {p.lostDate && <p>Se perdió el <time dateTime={p.lostDate}>{lostDateLabel(p.lostDate)}</time></p>}
                         <a
                           className="button button-primary button-block"
                           href={publicUrl(p.publicToken)}
@@ -673,6 +685,10 @@ function Workspace() {
             }}
           />
         ))}
+      {lostNotice && <LostNoticeForm pet={lostNotice} onClose={() => setLostNotice(null)} onSaved={(pet) => {
+        savedPet(pet);
+        setLostNotice(null);
+      }} />}
       {accountOpen && (
         <Modal
           title={data.user.demo ? 'Tu familia, en tu propia cuenta' : 'Mi cuenta'}

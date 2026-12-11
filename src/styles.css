@@ -623,3 +623,6 @@ html[data-input="keyboard"] .button:active {
     border-color: #c2d5c6;
   }
 }
+
+.lost-notice-button { margin-top: 10px; }
+.return-home { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; }

@@ -17,7 +17,7 @@
 | 3 | Abrir la ficha desde su QR en otra sesión. | La persona puede identificar a la mascota sin iniciar sesión ni ver campos privados. |
 | 4 | Enviar un avistamiento con referencia escrita; ubicación opcional. | Hay confirmación de envío; el reporte no aparece públicamente. |
 | 5 | Volver a la sesión de la familia y actualizar la bandeja. | El aviso pertenece a la mascota correcta y solo la familia lo recibe. |
-| 6 | Marcar extravío y consentir publicación comunitaria. | La ficha aparece en comunidad; al volver a casa deja de aparecer. |
+| 6 | En la tarjeta, abrir «Activar aviso de pérdida», indicar fecha, sector y referencia; guardar primero sin publicar y luego autorizar comunidad. | La fecha se conserva al reabrir. Solo aparece en comunidad con permiso. «Gestionar aviso de pérdida» → «Confirmar que volvió a casa» retira el aviso y conserva el QR. |
 | 7 | Renovar el enlace del QR. | El enlace anterior deja de abrir la ficha; el nuevo funciona. |
 | 8 | Crear un recordatorio y completarlo. | La tarea queda guardada como realizada tras recargar. |
 
