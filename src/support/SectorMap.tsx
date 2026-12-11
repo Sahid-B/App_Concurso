@@ -110,6 +110,15 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
     if (!satelital || !token || !contenedor.current) return;
     let vivo = true;
     let visor: CesiumViewer | undefined;
+    // Cesium llena de nodos propios el elemento que se le entrega y los borra
+    // al destruirse. Si ese elemento es el <div> del JSX, React y Cesium se
+    // disputan los mismos hijos y el render acaba en «Failed to execute
+    // removeChild», que deja la pantalla en blanco. Por eso Cesium recibe un
+    // nodo creado a mano, del que React no sabe nada: cada uno limpia el suyo.
+    const anfitrion = document.createElement('div');
+    anfitrion.style.width = '100%';
+    anfitrion.style.height = '100%';
+    contenedor.current.append(anfitrion);
     const timeout = window.setTimeout(() => {
       if (vivo) { setErrorCesium(true); setSatelital(false); }
     }, 22_000);
@@ -119,7 +128,7 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
       Cesium.Ion.defaultAccessToken = token;
       const provider = await Cesium.IonImageryProvider.fromAssetId(2);
       if (!vivo || !contenedor.current) return;
-      visor = new Cesium.Viewer(contenedor.current, {
+      visor = new Cesium.Viewer(anfitrion, {
         animation: false, timeline: false, geocoder: false, homeButton: false,
         sceneModePicker: false, navigationHelpButton: false, baseLayerPicker: false, infoBox: false,
         selectionIndicator: false, fullscreenButton: false,
@@ -140,7 +149,7 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
       setErrorCesium(true);
       setSatelital(false);
     }).finally(() => window.clearTimeout(timeout));
-    return () => { vivo = false; window.clearTimeout(timeout); visor?.destroy(); };
+    return () => { vivo = false; window.clearTimeout(timeout); visor?.destroy(); anfitrion.remove(); };
   }, [satelital, token]);
 
   useEffect(() => {
