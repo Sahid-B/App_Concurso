@@ -76,6 +76,52 @@ async function conversation(owner, title = 'Reencuentro de Luna') {
   return { pet: created.data, group: result.data };
 }
 
+test('la presencia voluntaria permite un chat privado único, en vivo y sin acceso para terceros', async t => {
+  const f = await fixture(t);
+  const ana = await f.register('direct-ana@example.test', 'Ana');
+  const beto = await f.register('direct-beto@example.test', 'Beto');
+  const other = await f.register('direct-other@example.test', 'Cora');
+  const anonymous = f.client();
+  assert.equal((await anonymous('/chat-presence')).status, 401);
+  assert.deepEqual((await ana('/chat-presence')).data, []);
+  assert.equal((await beto('/chat-presence', 'PUT', {visible: true})).status, 200);
+  assert.deepEqual((await ana('/chat-presence')).data, [{id: beto.user.id, name: 'Beto'}]);
+  assert.equal((await ana('/conversations/direct', 'POST', {userId: beto.user.id})).status, 409);
+  assert.equal((await ana('/chat-presence', 'PUT', {visible: true})).status, 200);
+  assert.deepEqual((await beto('/chat-presence')).data, [{id: ana.user.id, name: 'Ana'}]);
+  const created = await ana('/conversations/direct', 'POST', {userId: beto.user.id});
+  assert.equal(created.status, 201);
+  assert.equal(created.data.direct, true);
+  assert.equal(created.data.title, 'Beto');
+  const id = created.data.id;
+  const reverse = await beto('/conversations/direct', 'POST', {userId: ana.user.id});
+  assert.equal(reverse.status, 200);
+  assert.equal(reverse.data.id, id);
+  assert.equal((await beto('/conversations')).data[0].title, 'Ana');
+  assert.equal((await other(`/conversations/${id}`)).status, 404);
+  assert.equal((await ana(`/conversations/${id}/participants`, 'POST', {email: other.user.email})).status, 404);
+  assert.equal((await ana(`/conversations/${id}/participants/${beto.user.id}`, 'DELETE')).status, 404);
+  const stream = await beto.stream(`/conversations/${id}/events`);
+  assert.equal((await stream.next()).event, 'ready');
+  const message = await ana(`/conversations/${id}/messages`, 'POST', {body: 'Hola, ¿puedes ayudar con la búsqueda?'});
+  assert.equal(message.status, 201);
+  assert.equal((await stream.next()).data.id, message.data.id);
+  await beto('/chat-presence', 'PUT', {visible: false});
+  assert.deepEqual((await ana('/chat-presence')).data, []);
+  assert.equal((await beto(`/conversations/${id}`)).data.messages[0].id, message.data.id);
+  await beto('/chat-presence', 'PUT', {visible: true});
+  await beto('/blocks', 'POST', {userId: ana.user.id});
+  assert.equal((await stream.next()).event, 'access-revoked');
+  assert.deepEqual((await ana('/chat-presence')).data, []);
+  assert.deepEqual((await beto('/chat-presence')).data, []);
+  assert.equal((await ana('/conversations/direct', 'POST', {userId: beto.user.id})).status, 404);
+  assert.equal((await ana(`/conversations/${id}/messages`, 'POST', {body: 'Mensaje tras bloqueo'})).status, 404);
+  await beto('/logout', 'POST');
+  assert.deepEqual((await other('/chat-presence')).data, [{id: ana.user.id, name: 'Ana'}]);
+  f.db.prepare('UPDATE chat_presence SET last_seen=?').run(Date.now() - 61_000);
+  assert.deepEqual((await other('/chat-presence')).data, []);
+});
+
 test('solo el dueño crea grupos e invita y los mensajes privados no se filtran entre grupos o cuentas', async t => {
   const f = await fixture(t); const owner = await f.register('chat-owner@example.test', 'Ana');
   const member = await f.register('chat-member@example.test', 'Beto'); const other = await f.register('chat-other@example.test');

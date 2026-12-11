@@ -4,6 +4,8 @@
 .sector-map{display:grid;gap:11px;margin:0 0 22px}
 .sector-map-frame{position:relative;width:100%;max-width:440px;aspect-ratio:1/1;border:1px solid var(--line);border-radius:14px;background:#fbfcfa;overflow:hidden}
 .sector-map-frame>svg,.sector-map-frame>.sector-map-globe{display:block;width:100%;height:100%}
+.sector-map-loading{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--green);font-size:.875rem}
+.sector-map-actions .button{min-height:44px}
 .sector-map-grid{stroke:var(--line);stroke-width:1}
 .sector-map-ring{fill:none;stroke:#dbe5dc;stroke-width:1;stroke-dasharray:4 5}
 .sector-map-ring-label{fill:var(--muted)}

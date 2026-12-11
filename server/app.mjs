@@ -100,10 +100,14 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     if (limits.size > 5000) for (const [k, v] of limits) if (v.reset <= time) limits.delete(k);
     next();
   }; }
-  function getUser(req) {
+  function sessionId(req) {
     const cookie = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('huella_session='))?.slice(15);
-    if (!cookie || !/^[A-Za-z0-9_-]{32}$/.test(cookie)) return null;
-    return db.prepare('SELECT u.* FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.id=? AND s.expires_at>?').get(hash(cookie), Date.now()) ?? null;
+    return cookie && /^[A-Za-z0-9_-]{32}$/.test(cookie) ? hash(cookie) : null;
+  }
+  function getUser(req) {
+    const id = sessionId(req);
+    if (!id) return null;
+    return db.prepare('SELECT u.* FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.id=? AND s.expires_at>?').get(id, Date.now()) ?? null;
   }
   function session(req, res, userId) {
     const value = randomBytes(24).toString('base64url');
@@ -137,7 +141,7 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
   }
   const family = installFamily({ app, db, auth, limit, ownedPet, pet, now });
   installDirectory({ app, db, auth, limit, photoSchema, now, seed });
-  const messaging = installMessaging({ app, db, auth, limit, getUser, ownedPet, pet, now, accessPet: family.accessPet });
+  const messaging = installMessaging({ app, db, auth, limit, getUser, sessionId, ownedPet, pet, now, accessPet: family.accessPet });
   app.get('/api/health', (_, res) => res.json({ ok: true }));
   app.get('/api/session', (req, res) => { const user = getUser(req); if (!user) return res.status(401).json({ error: 'Sin sesión.' }); res.json(safeUser(user)); });
   app.post('/api/demo', limit('demo', 20, 3_600_000), (req, res) => {
@@ -165,8 +169,8 @@ export function createApp({ databasePath = './data/huella.sqlite', appUrl = 'htt
     session(req, res, user.id); res.json(safeUser(user));
   });
   app.post('/api/logout', (req, res) => {
-    const cookie = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('huella_session='))?.slice(15);
-    if (cookie) db.prepare('DELETE FROM sessions WHERE id=?').run(hash(cookie));
+    const id = sessionId(req);
+    if (id) db.prepare('DELETE FROM sessions WHERE id=?').run(id);
     res.clearCookie('huella_session', { path: '/' }); res.json({ ok: true });
   });
   app.get('/api/dashboard', auth, (req, res) => {

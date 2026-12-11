@@ -1,20 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Globe2, MapPin } from 'lucide-react';
 import { CENTRO, SECTORES_CONOCIDOS, mismoSector, ubicacionDeSector } from './sectores';
 import './map.css';
 
 // Mapa de los sectores donde hay ayuda registrada.
 //
-// Por omisión dibuja un esquema en SVG: no pide nada a la red, funciona sin
-// conexión y no depende de que un servicio externo siga en pie el día de la
-// demostración. Es un esquema a escala con anillos de distancia, no una
-// fotografía de la ciudad, y así se anuncia en pantalla.
-//
-// Si el equipo configura VITE_CESIUM_TOKEN en .env aparece además un botón que
-// carga CesiumJS desde su CDN y muestra el mapa satelital. Se carga solo
-// cuando alguien lo pide, porque son varios megabytes, y si falla la descarga
-// el esquema sigue ahí. El token nunca se escribe en el código: vive en .env,
-// que está en .gitignore.
+// Cesium se carga al abrir el directorio. El esquema local sigue disponible
+// si falta configuración, conexión o compatibilidad con WebGL.
 
 const LADO = 400;
 const PX_POR_KM = 40;
@@ -29,10 +21,25 @@ const proyectar = (lat: number, lng: number) => ({
 const CESIUM_VERSION = '1.120';
 const CESIUM_BASE = `https://cesium.com/downloads/cesiumjs/releases/${CESIUM_VERSION}/Build/Cesium/`;
 
-type CesiumGlobal = { Ion: { defaultAccessToken: string }; Viewer: new (el: HTMLElement, opciones: Record<string, unknown>) => {
-  entities: { add: (entidad: Record<string, unknown>) => unknown }; zoomTo: (objetivo: unknown) => void; destroy: () => void;
-}; Cartesian3: { fromDegrees: (lng: number, lat: number, alt?: number) => unknown }; Color: Record<string, unknown>;
-  LabelStyle: Record<string, unknown>; VerticalOrigin: Record<string, unknown>; Cartesian2: new (x: number, y: number) => unknown };
+type CesiumViewer = {
+  entities: { add: (entity: Record<string, unknown>) => unknown; removeAll: () => void };
+  camera: { setView: (options: { destination: unknown }) => void };
+  scene: { pick: (position: unknown) => { id?: { id: string } } | undefined; requestRender: () => void };
+  screenSpaceEventHandler: { setInputAction: (callback: (event: { position: unknown }) => void, event: number) => void };
+  destroy: () => void;
+};
+type CesiumGlobal = {
+  Ion: { defaultAccessToken: string };
+  IonImageryProvider: { fromAssetId: (assetId: number) => Promise<unknown> };
+  ImageryLayer: new (provider: unknown) => unknown;
+  Viewer: new (element: HTMLElement, options: Record<string, unknown>) => CesiumViewer;
+  Cartesian3: { fromDegrees: (lng: number, lat: number, alt?: number) => unknown };
+  Color: Record<string, unknown>;
+  LabelStyle: Record<string, unknown>;
+  VerticalOrigin: Record<string, unknown>;
+  ScreenSpaceEventType: { LEFT_CLICK: number };
+  Cartesian2: new (x: number, y: number) => unknown;
+};
 
 let cesiumPendiente: Promise<CesiumGlobal> | null = null;
 
@@ -49,12 +56,20 @@ const cargarCesium = () => {
     const guion = document.createElement('script');
     guion.src = `${CESIUM_BASE}Cesium.js`;
     guion.async = true;
+    const timeout = window.setTimeout(() => fallar(), 15_000);
+    function fallar() {
+      window.clearTimeout(timeout);
+      guion.remove();
+      hoja.remove();
+      rechazar(new Error('No se pudo cargar CesiumJS.'));
+    }
     guion.onload = () => {
+      window.clearTimeout(timeout);
       const cesium = (window as unknown as { Cesium?: CesiumGlobal }).Cesium;
       if (cesium) resolver(cesium);
-      else rechazar(new Error('El archivo de Cesium se descargó incompleto.'));
+      else fallar();
     };
-    guion.onerror = () => rechazar(new Error('No se pudo descargar CesiumJS.'));
+    guion.onerror = fallar;
     document.head.append(guion);
   });
   // Un fallo no debe dejar la promesa en caché: así el botón «Reintentar» vuelve
@@ -67,55 +82,86 @@ type Props = { sectors: string[]; selected: string; onSelect: (sector: string) =
 
 export default function SectorMap({ sectors, selected, onSelect }: Props) {
   const token = import.meta.env.VITE_CESIUM_TOKEN as string | undefined;
-  const [satelital, setSatelital] = useState(false);
-  const [errorCesium, setErrorCesium] = useState('');
+  const [satelital, setSatelital] = useState(Boolean(token));
+  const [errorCesium, setErrorCesium] = useState(false);
+  const [mapa, setMapa] = useState<{ visor: CesiumViewer; cesium: CesiumGlobal }>();
   const contenedor = useRef<HTMLDivElement>(null);
+  const seleccionActual = useRef({ selected, onSelect });
+
+  useEffect(() => { seleccionActual.current = { selected, onSelect }; }, [selected, onSelect]);
 
   // Se dibuja la ciudad entera, no solo los sectores con fichas: con dos
   // puntos sueltos el mapa no se entiende. Los sectores sin ayuda registrada
   // salen apagados y no se pueden pulsar, así nadie cree que hay algo ahí.
-  const conAyuda = (sector: string) => sectors.some((valor) => mismoSector(valor, sector));
-  const extras = sectors
-    .filter((sector) => ubicacionDeSector(sector) && !SECTORES_CONOCIDOS.some((c) => mismoSector(c.sector, sector)))
-    .map((sector) => ({ sector, punto: ubicacionDeSector(sector)! }));
-  const ubicados = [...SECTORES_CONOCIDOS, ...extras];
+  const ubicados = useMemo(() => {
+    const conocidos = SECTORES_CONOCIDOS.map(({ sector, punto }) => ({
+      sector, punto, filtro: sectors.find(valor => mismoSector(valor, sector)),
+    }));
+    const extras = sectors.flatMap(sector => {
+      const punto = ubicacionDeSector(sector);
+      if (!punto || conocidos.some(c => mismoSector(c.sector, sector))) return [];
+      return [{ sector, punto, filtro: sector }];
+    });
+    return [...conocidos, ...extras];
+  }, [sectors]);
   const sinUbicacion = sectors.filter((sector) => !ubicacionDeSector(sector));
 
   useEffect(() => {
     if (!satelital || !token || !contenedor.current) return;
     let vivo = true;
-    let visor: { destroy: () => void } | null = null;
-    cargarCesium().then((Cesium) => {
+    let visor: CesiumViewer | undefined;
+    const timeout = window.setTimeout(() => {
+      if (vivo) { setErrorCesium(true); setSatelital(false); }
+    }, 22_000);
+    setMapa(undefined);
+    cargarCesium().then(async (Cesium) => {
       if (!vivo || !contenedor.current) return;
       Cesium.Ion.defaultAccessToken = token;
-      const nuevo = new Cesium.Viewer(contenedor.current, {
+      const provider = await Cesium.IonImageryProvider.fromAssetId(2);
+      if (!vivo || !contenedor.current) return;
+      visor = new Cesium.Viewer(contenedor.current, {
         animation: false, timeline: false, geocoder: false, homeButton: false,
         sceneModePicker: false, navigationHelpButton: false, baseLayerPicker: false, infoBox: false,
         selectionIndicator: false, fullscreenButton: false,
+        baseLayer: new Cesium.ImageryLayer(provider), requestRenderMode: true,
       });
-      visor = nuevo;
-      for (const { sector, punto } of ubicados) {
-        nuevo.entities.add({
-          position: Cesium.Cartesian3.fromDegrees(punto.lng, punto.lat),
-          point: { pixelSize: 14, color: Cesium.Color.SEAGREEN, outlineColor: Cesium.Color.WHITE, outlineWidth: 2 },
-          label: {
-            text: sector, font: '14px sans-serif', fillColor: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -16),
-          },
-        });
-      }
-      nuevo.zoomTo(Cesium.Cartesian3.fromDegrees(CENTRO.lng, CENTRO.lat, 18000));
-    }).catch((fallo: Error) => {
+      const current = visor;
+      current.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(CENTRO.lng, CENTRO.lat, 18_000) });
+      current.screenSpaceEventHandler.setInputAction(({ position }) => {
+        const id = current.scene.pick(position)?.id?.id;
+        if (typeof id !== 'string' || !id.startsWith('sector:')) return;
+        const sector = id.slice('sector:'.length);
+        const { selected, onSelect } = seleccionActual.current;
+        onSelect(selected === sector ? '' : sector);
+      }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+      setMapa({ visor: current, cesium: Cesium });
+    }).catch(() => {
       if (!vivo) return;
-      setErrorCesium(fallo.message);
+      setErrorCesium(true);
       setSatelital(false);
-    });
-    return () => { vivo = false; visor?.destroy(); };
-    // `ubicados` se recalcula en cada render; la lista de sectores es la que
-    // de verdad cambia, así que es la que vigilamos.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [satelital, token, sectors.join('|')]);
+    }).finally(() => window.clearTimeout(timeout));
+    return () => { vivo = false; window.clearTimeout(timeout); visor?.destroy(); };
+  }, [satelital, token]);
+
+  useEffect(() => {
+    if (!satelital || !mapa) return;
+    const { visor, cesium } = mapa;
+    visor.entities.removeAll();
+    for (const { sector, punto, filtro } of ubicados) {
+      const active = filtro && selected === filtro;
+      visor.entities.add({
+        id: filtro ? `sector:${filtro}` : `referencia:${sector}`,
+        position: cesium.Cartesian3.fromDegrees(punto.lng, punto.lat),
+        point: { pixelSize: active ? 18 : filtro ? 14 : 7, color: active ? cesium.Color.SANDYBROWN : filtro ? cesium.Color.SEAGREEN : cesium.Color.GRAY, outlineColor: cesium.Color.WHITE, outlineWidth: filtro ? 2 : 1 },
+        label: {
+          text: sector, font: filtro ? '14px sans-serif' : '12px sans-serif', fillColor: filtro ? cesium.Color.WHITE : cesium.Color.LIGHTGRAY,
+          outlineColor: cesium.Color.BLACK, outlineWidth: 3, style: cesium.LabelStyle.FILL_AND_OUTLINE,
+          verticalOrigin: cesium.VerticalOrigin.BOTTOM, pixelOffset: new cesium.Cartesian2(0, -16),
+        },
+      });
+    }
+    visor.scene.requestRender();
+  }, [mapa, satelital, ubicados, selected]);
 
   const alternar = (sector: string) => onSelect(selected === sector ? '' : sector);
 
@@ -124,7 +170,10 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
       <h3 id="sector-map-titulo" className="visually-hidden">Mapa de sectores con ayuda registrada</h3>
       <div className="sector-map-frame">
         {satelital && token ? (
-          <div className="sector-map-globe" ref={contenedor} />
+          <>
+            <div className="sector-map-globe" ref={contenedor} aria-label="Mapa satelital de Santo Domingo" />
+            {!mapa && <p className="sector-map-loading" role="status">Cargando mapa satelital…</p>}
+          </>
         ) : (
           <svg viewBox={`0 0 ${LADO} ${LADO}`} role="group" aria-label="Esquema de los sectores con ayuda registrada en Santo Domingo">
             {[1, 2, 3, 4].map((parte) => (
@@ -143,12 +192,11 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
               <circle cx={LADO / 2} cy={LADO / 2} r={4} />
               <text x={LADO / 2} y={LADO / 2 + 18} textAnchor="middle">Centro de la ciudad</text>
             </g>
-            {ubicados.map(({ sector, punto }) => {
+            {ubicados.map(({ sector, punto, filtro }) => {
               const { x, y } = proyectar(punto.lat, punto.lng);
               const alaIzquierda = x > LADO * 0.7;
-              const hayAyuda = conAyuda(sector);
-              const activo = Boolean(selected) && mismoSector(selected, sector);
-              if (!hayAyuda) {
+              const activo = selected === filtro;
+              if (!filtro) {
                 return (
                   <g key={sector} className="sector-map-pin sector-map-pin-vacio" aria-hidden="true">
                     <circle cx={x} cy={y} r={5} />
@@ -164,9 +212,9 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
                   tabIndex={0}
                   aria-pressed={activo}
                   aria-label={`Sector ${sector}, con ayuda registrada${activo ? '. Filtro activo, se quitará' : '. Filtrar el directorio por este sector'}`}
-                  onClick={() => alternar(sector)}
+                  onClick={() => alternar(filtro)}
                   onKeyDown={(evento) => {
-                    if (evento.key === 'Enter' || evento.key === ' ') { evento.preventDefault(); alternar(sector); }
+                    if (evento.key === 'Enter' || evento.key === ' ') { evento.preventDefault(); alternar(filtro); }
                   }}
                 >
                   <circle cx={x} cy={y} r={8} />
@@ -180,7 +228,7 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
 
       <div className="sector-map-actions">
         {token && !satelital && (
-          <button type="button" className="button button-secondary" onClick={() => { setErrorCesium(''); setSatelital(true); }}>
+          <button type="button" className="button button-secondary" onClick={() => { setMapa(undefined); setErrorCesium(false); setSatelital(true); }}>
             <Globe2 size={16} />Ver mapa satelital
           </button>
         )}
@@ -196,7 +244,7 @@ export default function SectorMap({ sectors, selected, onSelect }: Props) {
 
       {errorCesium && (
         <p className="sector-map-status" role="status">
-          No se pudo abrir el mapa satelital ({errorCesium}) Se mantiene el esquema, que no necesita conexión.
+          No se pudo abrir el mapa satelital. Puedes seguir usando el esquema de sectores.
         </p>
       )}
       <p className="sector-map-note">

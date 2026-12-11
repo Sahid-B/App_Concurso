@@ -3,9 +3,10 @@ import { z } from 'zod';
 
 const text = (min, max, message) => z.string().trim().min(min, message).max(max);
 const reviewSchema = z.object({ status: z.enum(['new', 'reviewing', 'confirmed', 'dismissed']) });
+const PRESENCE_WINDOW_MS = 60_000;
 
 // Todo acceso se comprueba contra SQLite y la sesión actual, también con SSE abierto.
-export function installMessaging({ app, db, auth, limit, getUser, ownedPet, now = () => new Date().toISOString(), accessPet }) {
+export function installMessaging({ app, db, auth, limit, getUser, sessionId, ownedPet, now = () => new Date().toISOString(), accessPet }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS conversations (
       id TEXT PRIMARY KEY, pet_id TEXT REFERENCES pets(id) ON DELETE CASCADE,
@@ -64,8 +65,28 @@ export function installMessaging({ app, db, auth, limit, getUser, ownedPet, now 
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     finally { db.exec('PRAGMA foreign_keys=ON'); }
   }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS chat_presence (
+      session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+      last_seen INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS chat_presence_last_seen ON chat_presence(last_seen);
+    CREATE TABLE IF NOT EXISTS direct_conversations (
+      conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+      first_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      second_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE(first_user_id, second_user_id)
+    );
+  `);
   const streams = new Set();
-  const conversation = row => ({ id: row.id, petId: row.pet_id, foundReportId: row.found_report_id ?? null, ownerId: row.owner_id, title: row.title, createdAt: row.created_at });
+  const isDirect = row => row.pet_id === null && row.found_report_id === null;
+  function conversation(row, userId) {
+    const direct = isDirect(row);
+    const peer = direct && db.prepare(`SELECT u.name FROM direct_conversations d
+      JOIN users u ON u.id=CASE WHEN d.first_user_id=? THEN d.second_user_id ELSE d.first_user_id END
+      WHERE d.conversation_id=?`).get(userId, row.id);
+    return { id: row.id, petId: row.pet_id, foundReportId: row.found_report_id ?? null, ownerId: row.owner_id, title: peer?.name ?? row.title, createdAt: row.created_at, direct };
+  }
   const message = row => ({ id: row.id, conversationId: row.conversation_id, senderId: row.sender_id, senderName: row.sender_name, body: row.body, createdAt: row.created_at });
   const findConversation = id => db.prepare('SELECT * FROM conversations WHERE id=?').get(id);
   const blocked = (a, b) => Boolean(db.prepare('SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)').get(a, b, b, a));
@@ -84,7 +105,7 @@ export function installMessaging({ app, db, auth, limit, getUser, ownedPet, now 
   }
   function managed(req, res) {
     const row = findConversation(req.params.id);
-    if (!row || row.owner_id !== req.user.id || (row.pet_id && !ownedPet(row.pet_id, req.user.id))) { res.status(404).json({ error: 'Conversación no encontrada.' }); return null; }
+    if (!row || isDirect(row) || row.owner_id !== req.user.id || (row.pet_id && !ownedPet(row.pet_id, req.user.id))) { res.status(404).json({ error: 'Grupo no encontrado.' }); return null; }
     return row;
   }
   function endStream(stream, notify = true) {
@@ -119,9 +140,63 @@ export function installMessaging({ app, db, auth, limit, getUser, ownedPet, now 
     return { id, kind, note, actorName: actorId ? db.prepare('SELECT name FROM users WHERE id=?').get(actorId)?.name ?? 'Cuenta anterior' : 'Sistema', createdAt };
   }
 
+  const onlineAt = db.prepare(`SELECT 1 FROM chat_presence p JOIN sessions s ON s.id=p.session_id
+    WHERE s.user_id=? AND p.last_seen>? AND s.expires_at>? LIMIT 1`);
+  app.put('/api/chat-presence', auth, limit('chat-presence', 180), (req, res) => {
+    if (req.user.demo) return res.status(403).json({ error: 'Inicia sesión con una cuenta propia para aparecer en línea.' });
+    const { visible } = z.object({ visible: z.boolean() }).parse(req.body);
+    const time = Date.now();
+    if (visible) {
+      db.prepare('DELETE FROM chat_presence WHERE last_seen<=?').run(time - PRESENCE_WINDOW_MS);
+      db.prepare(`INSERT INTO chat_presence VALUES(?,?)
+        ON CONFLICT(session_id) DO UPDATE SET last_seen=excluded.last_seen`).run(sessionId(req), time);
+    } else {
+      db.prepare('DELETE FROM chat_presence WHERE session_id=?').run(sessionId(req));
+    }
+    res.json({ visible });
+  });
+  app.get('/api/chat-presence', auth, (req, res) => {
+    if (req.user.demo) return res.json([]);
+    const time = Date.now();
+    res.json(db.prepare(`SELECT DISTINCT u.id,u.name FROM chat_presence p
+      JOIN sessions s ON s.id=p.session_id JOIN users u ON u.id=s.user_id
+      WHERE p.last_seen>? AND s.expires_at>? AND u.demo=0 AND u.id<>?
+      AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+        (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocked_id=? AND b.blocker_id=u.id))
+      ORDER BY u.name COLLATE NOCASE,u.id LIMIT 100`).all(time - PRESENCE_WINDOW_MS, time, req.user.id, req.user.id, req.user.id));
+  });
   app.get('/api/conversations', auth, (req, res) => {
     const rows = db.prepare('SELECT * FROM conversations ORDER BY created_at DESC,id DESC').all();
-    res.json(rows.filter(row => permitted(row, req.user.id)).map(conversation));
+    res.json(rows.filter(row => permitted(row, req.user.id)).map(row => conversation(row, req.user.id)));
+  });
+  app.post('/api/conversations/direct', auth, limit('chat-direct', 20), (req, res) => {
+    const { userId } = z.object({ userId: z.string().uuid() }).parse(req.body);
+    const actor = req.user.id;
+    const unavailable = () => res.status(404).json({ error: 'Esta persona no está disponible para conversar.' });
+    if (req.user.demo || userId === actor || blocked(actor, userId)) return unavailable();
+    const pair = [actor, userId].sort();
+    const existing = db.prepare(`SELECT c.* FROM direct_conversations d JOIN conversations c ON c.id=d.conversation_id
+      WHERE d.first_user_id=? AND d.second_user_id=?`).get(...pair);
+    if (existing) return res.json(conversation(existing, actor));
+    const time = Date.now();
+    if (!onlineAt.get(actor, time - PRESENCE_WINDOW_MS, time)) {
+      return res.status(409).json({ error: 'Activa tu estado en línea para iniciar un chat nuevo.' });
+    }
+    if (!onlineAt.get(userId, time - PRESENCE_WINDOW_MS, time)) return unavailable();
+    const id = randomUUID();
+    const createdAt = now();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare(`INSERT INTO conversations(id,pet_id,found_report_id,owner_id,title,created_at)
+        VALUES(?,NULL,NULL,?,'Chat directo',?)`).run(id, actor, createdAt);
+      db.prepare('INSERT INTO conversation_participants VALUES(?,?,?)').run(id, userId, createdAt);
+      db.prepare('INSERT INTO direct_conversations VALUES(?,?,?)').run(id, ...pair);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    res.status(201).json(conversation(findConversation(id), actor));
   });
   app.post('/api/conversations', auth, limit('chat-create', 20), (req, res) => {
     const data = z.object({ petId: z.string().uuid().optional(), foundReportId: z.string().uuid().optional(), title: text(2, 80, 'Escribe un nombre para este grupo.') })
@@ -150,10 +225,11 @@ export function installMessaging({ app, db, auth, limit, getUser, ownedPet, now 
     const people = db.prepare(`SELECT u.id,u.name FROM users u WHERE u.id=? OR u.id IN
       (SELECT user_id FROM conversation_participants WHERE conversation_id=?) ORDER BY u.name,u.id`).all(row.owner_id, row.id);
     if (!people.some(person => person.id === req.user.id)) people.push({ id: req.user.id, name: req.user.name });
-    const participants = people.map(person => ({ ...person, role: person.id === row.owner_id ? 'owner' : explicitParticipants(row.id).includes(person.id) ? 'participant' : 'family' }));
+    const members = explicitParticipants(row.id);
+    const participants = people.map(person => ({ ...person, role: !isDirect(row) && person.id === row.owner_id ? 'owner' : isDirect(row) || members.includes(person.id) ? 'participant' : 'family' }));
     const messages = db.prepare(`SELECT m.*,u.name AS sender_name FROM messages m JOIN users u ON u.id=m.sender_id
       WHERE conversation_id=? ORDER BY m.created_at DESC,m.rowid DESC LIMIT 200`).all(row.id).reverse().filter(item => !blocked(req.user.id, item.sender_id)).map(message);
-    res.json({ conversation: conversation(row), participants, messages });
+    res.json({ conversation: conversation(row, req.user.id), participants, messages });
   });
   app.post('/api/conversations/:id/messages', auth, limit('chat-message', 60), (req, res) => {
     const row = allowed(req, res); if (!row) return;

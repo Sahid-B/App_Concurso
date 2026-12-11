@@ -17,7 +17,9 @@ export type FamilyMember = { id: string; userId: string; name: string; role: Fam
 export type CareEntry = { id: string; petId: string; actorId: string; actorName: string; action: string; title: string; note: string; occurredAt: string; createdAt: string };
 export type PetCare = { history: CareEntry[]; reminders: Reminder[] };
 export type CareReminderInput = { title: string; kind: ReminderKind; date: string };
-export type Conversation = { id: string; petId: string | null; foundReportId?: string | null; title: string; createdAt: string; ownerId: string };
+export type Conversation = { id: string; petId: string | null; foundReportId?: string | null; title: string; createdAt: string; ownerId: string; direct: boolean };
+export type OnlineUser = { id: string; name: string };
+export type ChatAvailability = { visible: boolean; busy: boolean; setVisible: (visible: boolean) => Promise<void> };
 export type Participant = { id: string; name: string; role: string };
 export type ChatMessage = { id: string; conversationId: string; senderId: string; senderName: string; body: string; createdAt: string };
 export type ConversationDetail = { conversation: Conversation; participants: Participant[]; messages: ChatMessage[] };

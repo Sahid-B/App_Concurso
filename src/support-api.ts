@@ -1,4 +1,5 @@
 import { api } from './api';
+import type { OnlineUser } from './support-types';
 import type { Reminder } from './types';
 import type { BlockedUser, CareEntry, CareReminderInput, CaseTimeline, ChatMessage, Conversation, ConversationDetail, Directory, FamilyMember, FamilyPet, FamilyRole, FoundInput, FoundReport, PetCare, ReviewStatus } from './support-types';
 
@@ -22,6 +23,9 @@ export const supportApi = {
   addReminder: (petId: string, input: CareReminderInput) => api<Reminder>(`/pets/${id(petId)}/care/reminders`, 'POST', input),
   completeReminder: (petId: string, reminderId: string, done: boolean) => api<Reminder>(`/pets/${id(petId)}/care/reminders/${id(reminderId)}`, 'PATCH', {done}),
   conversations: () => api<Conversation[]>('/conversations'),
+  onlineUsers: () => api<OnlineUser[]>('/chat-presence'),
+  updatePresence: (visible: boolean) => api<{visible: boolean}>('/chat-presence', 'PUT', {visible}),
+  directConversation: (userId: string) => api<Conversation>('/conversations/direct', 'POST', {userId}),
   createConversation: (petId: string, title: string) => api<Conversation>('/conversations', 'POST', {petId, title}),
   contactFinder: (foundReportId: string) => api<Conversation>('/conversations', 'POST', {foundReportId, title: 'Coordinar una mascota encontrada'}),
   conversation: (conversationId: string) => api<ConversationDetail>(`/conversations/${id(conversationId)}`),

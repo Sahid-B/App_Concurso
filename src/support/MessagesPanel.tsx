@@ -5,21 +5,42 @@ import { EmptyState, FormError, Modal, SubmitButton } from '../components';
 import { fullDateLabel } from '../api';
 import { supportApi } from '../support-api';
 import type { Report, User } from '../types';
-import type { BlockedUser, CaseTimeline, ChatMessage, Conversation, ConversationDetail, FamilyPet, ReviewStatus } from '../support-types';
+import type { BlockedUser, CaseTimeline, ChatAvailability, ChatMessage, Conversation, ConversationDetail, FamilyPet, ReviewStatus } from '../support-types';
+import OnlinePeople from './OnlinePeople';
 
-export default function MessagesPanel({user, pets, reports, initialConversationId}: {user: User; pets: FamilyPet[]; reports: Report[]; initialConversationId?: string}) {
+export default function MessagesPanel({user, pets, reports, initialConversationId, chatAvailability}: {user: User; pets: FamilyPet[]; reports: Report[]; initialConversationId?: string; chatAvailability: ChatAvailability}) {
   const [groups, setGroups] = useState<Conversation[]>([]); const [current, setCurrent] = useState(initialConversationId || '');
   const [blocks, setBlocks] = useState<BlockedUser[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [revision, setRevision] = useState(0); const [creating, setCreating] = useState(false); const [busy, setBusy] = useState('');
   useEffect(() => {
     let active = true; setLoading(true); setError('');
-    Promise.all([supportApi.conversations(), supportApi.blocks()]).then(([list, blocked]) => { if (active) { setGroups(list); setBlocks(blocked); setCurrent(value => value || list[0]?.id || ''); } })
+    const selectAvailable = (list: Conversation[]) => {
+      setGroups(list);
+      setCurrent(value => list.some(group => group.id === value) ? value : list[0]?.id || '');
+    };
+    let timer: number;
+    async function refreshConversations() {
+      try {
+        const list = await supportApi.conversations();
+        if (active) selectAvailable(list);
+      } catch { /* El sondeo automático se recupera en la próxima consulta. */ }
+      finally { if (active) timer = window.setTimeout(refreshConversations, 5_000); }
+    }
+    Promise.all([supportApi.conversations(), supportApi.blocks()]).then(([list, blocked]) => {
+      if (active) { selectAvailable(list); setBlocks(blocked); }
+    })
       .catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    timer = window.setTimeout(refreshConversations, 5_000);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [revision]);
   const owned = pets.filter(item => item.owner);
   return <>
-    <div className="support-heading support-heading-actions"><div><h2>Coordinar el reencuentro</h2><p>Grupos privados por mascota y conversaciones sobre encuentros sin QR. Los mensajes se conservan en tu cuenta.</p></div>{owned.length > 0 && <button className="button button-primary" onClick={() => setCreating(true)}><MessageCircle size={17} />Crear grupo</button>}</div>
+    <div className="support-heading support-heading-actions"><div><h2>Coordinar el reencuentro</h2><p>Abre un chat privado o coordina la búsqueda en un grupo por mascota.</p></div>{owned.length > 0 && <button className="button button-primary" onClick={() => setCreating(true)}><MessageCircle size={17} />Crear grupo</button>}</div>
+    <OnlinePeople demo={user.demo} availability={chatAvailability} revision={revision} onConversation={chat => {
+      setGroups(list => [chat, ...list.filter(item => item.id !== chat.id)]);
+      setCurrent(chat.id);
+      setRevision(value => value + 1);
+    }} />
     {loading ? <p role="status" className="support-loading">Cargando conversaciones…</p> : error ? <><FormError message={error} /><button className="button button-secondary" onClick={() => setRevision(v => v + 1)}>Reintentar</button></> : <>
       {groups.length > 0 ? <><label className="support-select">Conversación<select value={current} onChange={e => setCurrent(e.target.value)}><option value="" disabled>Elige una conversación</option>{groups.map(group => <option value={group.id} key={group.id}>{group.title}</option>)}</select></label>{current && <ConversationView key={current} conversationId={current} user={user} onChanged={() => setRevision(v => v + 1)} />}</> : <EmptyState title="Todavía no tienes conversaciones">Crea un grupo para una mascota propia, recibe una invitación o abre una conversación desde un reporte de encuentro.</EmptyState>}
       {blocks.length > 0 && <section className="support-card"><h3>Cuentas bloqueadas</h3><ul className="support-list">{blocks.map(item => <li key={item.userId}><strong>{item.name}</strong><button className="button button-secondary" disabled={Boolean(busy)} onClick={async () => { setBusy(item.userId); try { await supportApi.unblock(item.userId); setRevision(v => v + 1); toast.success('Bloqueo retirado.'); } catch (e) { toast.error((e as Error).message); } finally { setBusy(''); } }}>{busy === item.userId ? 'Guardando…' : 'Desbloquear'}</button></li>)}</ul></section>}
@@ -78,7 +99,7 @@ function ConversationView({conversationId, user, onChanged}: {conversationId: st
   }
   return <section className="support-card support-chat" aria-label="Conversación privada">
     {loading ? <p role="status">Abriendo conversación…</p> : error ? <><FormError message={error} /><button className="button button-secondary" onClick={() => setRevision(v => v + 1)}>Comprobar mi acceso</button></> : detail && <>
-      <div className="support-heading-actions"><div><h3>{detail.conversation.title}</h3><p role="status" className="field-help">{connection}</p></div><div className="support-actions">{detail.conversation.ownerId === user.id && <button className="button button-secondary" onClick={() => setModal('invite')}><UserPlus size={16} />Añadir persona</button>}<button className="button button-secondary" onClick={() => setModal('report')}>Reportar conversación</button></div></div>
+      <div className="support-heading-actions"><div><h3>{detail.conversation.title}</h3><p role="status" className="field-help">{connection}</p></div><div className="support-actions">{!detail.conversation.direct && detail.conversation.ownerId === user.id && <button className="button button-secondary" onClick={() => setModal('invite')}><UserPlus size={16} />Añadir persona</button>}<button className="button button-secondary" onClick={() => setModal('report')}>Reportar conversación</button></div></div>
       <p className="field-help">Se muestran hasta 200 mensajes recientes. Al reconectar se recupera el historial reciente.</p>
       <div ref={messageList} tabIndex={0} onScroll={event => { const el = event.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }} className="support-message-list" role="log" aria-label="Mensajes" aria-live="polite" aria-relevant="additions">
         {!detail.messages.length ? <p className="field-help">Aún no hay mensajes. Acuerda aquí cómo ayudar a esta mascota.</p> : detail.messages.map(message => <article key={message.id} className={`support-message ${message.senderId === user.id ? 'support-message-own' : ''}`}><strong>{message.senderName}{message.senderId === user.id ? ' · Tú' : ''}</strong><p>{message.body}</p><time dateTime={message.createdAt}>{fullDateLabel(message.createdAt)}</time></article>)}

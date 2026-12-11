@@ -53,3 +53,30 @@
   .support-message { max-width: 100%; }
   .support-permission { align-items: flex-start; }
 }
+.support-online {
+  margin-bottom: 18px;
+}
+.support-online .support-heading-actions > div {
+  min-width: 0;
+}
+.support-online .button {
+  min-height: 44px;
+}
+.support-online-list {
+  max-height: 18rem;
+  overflow-y: auto;
+}
+.support-online-list li > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.support-online-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #2c7c55;
+}

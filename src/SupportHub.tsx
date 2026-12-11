@@ -3,7 +3,7 @@ import { BookOpen, HeartHandshake, MessageCircle, Search } from 'lucide-react';
 import { FormError } from './components';
 import type { Report, User } from './types';
 import { supportApi } from './support-api';
-import type { FamilyPet } from './support-types';
+import type { ChatAvailability, FamilyPet } from './support-types';
 import DirectoryPanel from './support/DirectoryPanel';
 import FoundPanel from './support/FoundPanel';
 import FamilyPanel from './support/FamilyPanel';
@@ -14,7 +14,7 @@ export function LoadingState({ children = 'Cargando información…' }: {childre
   return <p className="support-loading" role="status">{children}</p>;
 }
 
-export default function SupportHub({ user, reports, onChanged }: { user: User; reports: Report[]; onChanged: () => void }) {
+export default function SupportHub({ user, reports, chatAvailability, onChanged }: { user: User; reports: Report[]; chatAvailability: ChatAvailability; onChanged: () => void }) {
   const [section, setSection] = useState('Directorio');
   const [pets, setPets] = useState<FamilyPet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +42,7 @@ export default function SupportHub({ user, reports, onChanged }: { user: User; r
     {section === 'Encontradas sin QR' && <FoundPanel onConversation={id => { setConversationId(id); setSection('Mensajes y casos'); }} />}
     {(section === 'Mensajes y casos' || section === 'Familia y cuidados') && <>
       {loading ? <LoadingState /> : error ? <><FormError message={error} /><button className="button button-secondary" onClick={() => setRevision(v => v + 1)}>Volver a intentar</button></> :
-        section === 'Familia y cuidados' ? <FamilyPanel pets={pets} onRefresh={() => { setRevision(v => v + 1); onChanged(); }} /> : <MessagesPanel user={user} pets={pets} reports={reports} initialConversationId={conversationId} />}
+        section === 'Familia y cuidados' ? <FamilyPanel pets={pets} onRefresh={() => { setRevision(v => v + 1); onChanged(); }} /> : <MessagesPanel user={user} pets={pets} reports={reports} chatAvailability={chatAvailability} initialConversationId={conversationId} />}
     </>}
   </section>;
 }

@@ -28,6 +28,7 @@ import PetForm from './PetForm';
 import LostNoticeForm from './LostNoticeForm';
 import type { Dashboard, Pet, PublicPet } from './types';
 import FeatureBoundary from './FeatureBoundary';
+import { useChatAvailability } from './useChatAvailability';
 import './navigation.css';
 const SupportHub = lazy(() => import('./SupportHub'));
 
@@ -67,6 +68,7 @@ export default function App() {
 }
 function Workspace() {
   const [data, setData] = useState<Dashboard>();
+  const chatAvailability = useChatAvailability(data?.user.demo ? undefined : data?.user.id);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -781,7 +783,7 @@ function Workspace() {
                 verlos.
               </EmptyState>
             ))}
-          {page === 'Red de apoyo' && <FeatureBoundary><Suspense fallback={<p role="status">Abriendo la red de apoyo…</p>}><SupportHub user={data.user} reports={data.reports} onChanged={() => { void refresh().catch(e => toast.error(e.message)); }} /></Suspense></FeatureBoundary>}
+          {page === 'Red de apoyo' && <FeatureBoundary><Suspense fallback={<p role="status">Abriendo la red de apoyo…</p>}><SupportHub user={data.user} reports={data.reports} chatAvailability={chatAvailability} onChanged={() => { void refresh().catch(e => toast.error(e.message)); }} /></Suspense></FeatureBoundary>}
           <footer className="workspace-footer">
             <span>
               <PawPrint size={15} />
